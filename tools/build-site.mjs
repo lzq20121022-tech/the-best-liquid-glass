@@ -6,24 +6,91 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, '.site');
+
+const REQUIRED = ['index.html', 'style.css', 'js', 'dist', 'skills/liquid-glass', 'LICENSE', 'favicon.svg', 'docs/media/poster.jpg'];
+const missing = REQUIRED.filter((rel) => !fs.existsSync(path.join(root, rel)));
+if (missing.length) {
+  console.error('build-site: missing inputs: ' + missing.join(', '));
+  process.exit(1);
+}
+
 fs.rmSync(out, { recursive: true, force: true });
 const copy = (rel) => {
   const src = path.join(root, rel), dst = path.join(out, rel);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.cpSync(src, dst, { recursive: true });
 };
-['index.html', 'style.css', 'js', 'dist', 'skills/liquid-glass', 'LICENSE', 'docs/media/poster.jpg'].forEach(copy);
+REQUIRED.forEach(copy);
+
+// The demo draws user files through blob:/data: URLs and falls back to picsum.photos for the sample photo,
+// so the CSP allows exactly those image sources and no third-party script/style/font origin.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  // The engine sets inline style attributes on the elements it manages (transform, opacity, custom properties).
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://picsum.photos",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+  'upgrade-insecure-requests',
+].join('; ');
+
+// The skill examples are single-file teaching pages with their scene setup in an inline <script>.
+// They get their own policy instead of relaxing the demo's: same origins, inline script allowed.
+const CSP_EXAMPLES = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace(
+  "form-action 'none'", "form-action 'self'",
+);
+
 fs.writeFileSync(path.join(out, '_headers'), [
+  // Exactly one rule per document path sets Content-Security-Policy, so the result does not depend on
+  // how a host merges overlapping rules for the same header name.
   '/*',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: strict-origin-when-cross-origin',
+  '  X-Frame-Options: SAMEORIGIN',
+  '  Cross-Origin-Opener-Policy: same-origin',
+  '  Cross-Origin-Resource-Policy: same-origin',
+  '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
+  // gyroscope/accelerometer drive the phone highlight, so they stay available to the page itself
+  '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), midi=(), serial=(), hid=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)',
+  '',
+  '/',
+  `  Content-Security-Policy: ${CSP}`,
+  '  Cache-Control: public, max-age=300, must-revalidate',
+  '',
+  '/index.html',
+  `  Content-Security-Policy: ${CSP}`,
+  '  Cache-Control: public, max-age=300, must-revalidate',
+  '',
+  '/style.css',
+  '  Cache-Control: public, max-age=300, must-revalidate',
+  '/js/*',
+  '  Cache-Control: public, max-age=300, must-revalidate',
   '/dist/*',
   '  Access-Control-Allow-Origin: *',
-  '  Cache-Control: public, max-age=3600',
+  '  Cross-Origin-Resource-Policy: cross-origin',
+  '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
   '/skills/liquid-glass/assets/*',
   '  Access-Control-Allow-Origin: *',
+  '  Cross-Origin-Resource-Policy: cross-origin',
+  '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+  '/skills/*',
+  `  Content-Security-Policy: ${CSP_EXAMPLES}`,
+  '  Cross-Origin-Resource-Policy: same-site',
+  '/docs/*',
+  '  Cache-Control: public, max-age=86400',
   '',
 ].join('\n'));
+
+// Cloudflare Pages serves 404s from /404.html when present; the demo is a single page, so send unknown paths home.
+fs.writeFileSync(path.join(out, '_redirects'), '/*  /index.html  200\n');
+
 let n = 0, bytes = 0;
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { n++; bytes += fs.statSync(p).size; } });
 walk(out);

@@ -1,0 +1,47 @@
+name: Release
+
+# Tag a commit with vX.Y.Z (matching the version in package.json and src/liquid-glass.src.js)
+# and this attaches the built library to a GitHub Release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify the tag matches the library version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          src="$(sed -n "s/.*version: '\([0-9][^']*\)'.*/\1/p" src/liquid-glass.src.js | head -n1)"
+          echo "tag=$tag package.json=$pkg src=$src"
+          test "$tag" = "$pkg" || { echo "::error::tag $tag != package.json $pkg"; exit 1; }
+          test "$tag" = "$src" || { echo "::error::tag $tag != src $src"; exit 1; }
+
+      - name: Build
+        run: node tools/build-lib.mjs && node tools/check.mjs
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          notes="$(awk '/^## \[/{n++} n==2{exit} n==1' CHANGELOG.md | tail -n +2)"
+          gh release create "$tag" dist/liquid-glass.js \
+            --title "The Best Liquid Glass $tag" \
+            --notes "${notes:-See CHANGELOG.md}" \
+            --verify-tag

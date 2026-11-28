@@ -1,11 +1,51 @@
 {
   "name": "the-best-liquid-glass",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "A physically based, real-time recreation of Apple's Liquid Glass for the web — Snell refraction, spectral dispersion, Fresnel, specular rim light and liquid merging in WebGL2.",
+  "keywords": [
+    "liquid-glass",
+    "glassmorphism",
+    "webgl2",
+    "refraction",
+    "snell",
+    "dispersion",
+    "fresnel",
+    "signed-distance-field",
+    "apple",
+    "ios-26",
+    "visionos"
+  ],
+  "homepage": "https://glass.f2b7i.my",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzq20121022-tech/the-best-liquid-glass.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lzq20121022-tech/the-best-liquid-glass/issues"
+  },
+  "author": "lzq20121022-tech",
   "private": true,
   "license": "MIT",
+  "main": "dist/liquid-glass.js",
+  "browser": "dist/liquid-glass.js",
+  "unpkg": "dist/liquid-glass.js",
+  "jsdelivr": "dist/liquid-glass.js",
+  "files": [
+    "dist",
+    "src",
+    "skills",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "node tools/build-lib.mjs",
+    "check": "node tools/check.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "verify": "node tools/build-lib.mjs && node tools/check.mjs",
     "serve": "python -m http.server 5178",
     "record": "node tools/record.mjs",
     "assets": "node tools/make-assets.mjs",

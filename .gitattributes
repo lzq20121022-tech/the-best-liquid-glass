@@ -1,0 +1,16 @@
+# Normalize line endings in the repository (LF) regardless of the contributor's OS.
+* text=auto eol=lf
+
+# Media and other binaries are not text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.mp4 binary
+*.woff binary
+*.woff2 binary
+
+# Generated artifacts: keep them in the repo (script-tag users need them) but collapse review noise.
+dist/liquid-glass.js linguist-generated=true
+skills/liquid-glass/assets/liquid-glass.js linguist-generated=true
+package-lock.json linguist-generated=true

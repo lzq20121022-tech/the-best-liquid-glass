@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Repo check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # tools/check.mjs is dependency-free on purpose: no install step, no lockfile drift.
+      - name: Check syntax, build output, versions and links
+        run: node tools/check.mjs
+
+      - name: Fail if the committed build is stale
+        run: |
+          node tools/build-lib.mjs
+          if ! git diff --exit-code -- dist skills/liquid-glass/assets; then
+            echo "::error::dist/liquid-glass.js is out of date — run 'npm run build' and commit the result."
+            exit 1
+          fi
+
+  site:
+    name: Demo page bundles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the deployable site
+        run: node tools/build-site.mjs
+
+      - name: Assert the site contains the files the demo needs
+        run: |
+          set -euo pipefail
+          for f in index.html style.css js/app.js js/shaders.js dist/liquid-glass.js favicon.svg _headers; do
+            test -f ".site/$f" || { echo "::error::.site/$f missing"; exit 1; }
+          done
+          grep -q "Content-Security-Policy" .site/_headers

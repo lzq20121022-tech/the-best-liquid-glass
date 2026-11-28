@@ -21,5 +21,6 @@ for (const dest of ['dist/liquid-glass.js', 'skills/liquid-glass/assets/liquid-g
   const p = path.join(root, dest);
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, out);
-  console.log('wrote', dest, (out.length / 1024).toFixed(1) + ' KB');
+  // Report the bytes on disk (UTF-8), which is the number a reader downloads — not the JS string length.
+  console.log('wrote', dest, (Buffer.byteLength(out, 'utf8') / 1024).toFixed(1) + ' KB');
 }
