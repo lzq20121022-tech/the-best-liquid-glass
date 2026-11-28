@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#000000">
 <meta name="description" content="The Best Liquid Glass — a physically based, real-time recreation of Apple's Liquid Glass in WebGL2: Snell refraction, spectral dispersion, Fresnel, specular rim light, liquid merging.">
 <title>The Best Liquid Glass</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,18 +20,20 @@
       data-en="Drag the glass · push droplets together · double-click the lens · press &amp; slide the tab bar · scroll · hold Space to compare">
       Drag the glass · push droplets together · double-click the lens · press &amp; slide the tab bar · scroll · hold Space to compare</div>
     <div id="caption"></div>
-    <div id="toast"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     <div id="dropzone"><span data-zh="松开以加载图片 / 视频" data-en="Drop to load an image / video">Drop to load an image / video</span></div>
-    <div id="err" hidden></div>
+    <div id="err" role="alert" aria-live="assertive" hidden></div>
   </main>
-  <aside id="panel">
+  <aside id="panel" aria-label="Parameters" data-zh-aria="参数" data-en-aria="Parameters">
     <header>
       <div class="title"><span data-zh="液态玻璃实验室" data-en="The Best Liquid Glass">The Best Liquid Glass</span><small data-zh="WebGL2 · 斯涅尔折射 · 光谱色散" data-en="WebGL2 · Snell refraction · spectral dispersion">WebGL2 · Snell refraction · spectral dispersion</small></div>
       <div class="hdr-btns">
-        <div class="lang" role="group" aria-label="Language">
-          <button data-lang="en">EN</button><button data-lang="zh">中文</button>
+        <div class="lang" role="group" aria-label="Language" data-zh-aria="语言" data-en-aria="Language">
+          <button data-lang="en" aria-pressed="false">EN</button><button data-lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button id="collapse" title="Hide panel (P)" aria-label="Hide panel">
+        <button id="collapse" title="Hide panel (P)" aria-label="Hide panel" aria-controls="panel" aria-expanded="true"
+          data-zh-title="隐藏面板 (P)" data-en-title="Hide panel (P)"
+          data-zh-aria="隐藏面板" data-en-aria="Hide panel">
           <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
       </div>
@@ -39,7 +43,8 @@
             data-en="Hold <kbd>Space</kbd> to compare with plain blur · <kbd>P</kbd> panel · <kbd>D</kbd> debug view · double-click a slider to reset">
       Hold <kbd>Space</kbd> to compare with plain blur · <kbd>P</kbd> panel · <kbd>D</kbd> debug view · double-click a slider to reset</footer>
   </aside>
-  <button id="openPanel" aria-label="Open panel">
+  <button id="openPanel" aria-label="Open panel" aria-controls="panel" aria-expanded="false"
+    data-zh-aria="打开面板" data-en-aria="Open panel">
     <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     <span data-zh="参数" data-en="Tune">Tune</span>
   </button>

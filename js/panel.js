@@ -7,6 +7,9 @@
   LG.buildPanel = function (root, P, schema, onChange, onAction) {
     const refreshers = [];
     root.innerHTML = '';
+    let uid = 0;
+    // <label for> 需要稳定的 id：点标签能聚焦滑杆、读屏也能把控件名读出来
+    const fieldId = (key) => 'ctrl-' + String(key).replace(/[^a-zA-Z0-9_-]/g, '-') + '-' + uid++;
 
     for (const sec of schema) {
       const det = document.createElement('details');
@@ -29,10 +32,13 @@
           if (it.tip) lab.title = it.tip;
           const inp = document.createElement('input');
           inp.type = 'range';
+          inp.id = fieldId(it.key);
+          lab.htmlFor = inp.id;
           inp.min = it.min;
           inp.max = it.max;
           inp.step = it.step;
           const out = el('output');
+          out.htmlFor = inp.id;
           const fmt = it.fmt || ((v) => (+v).toFixed(it.step < 0.01 ? 3 : it.step < 0.1 ? 2 : it.step < 1 ? 1 : 0));
           const sync = () => {
             inp.value = P[it.key];
@@ -60,6 +66,8 @@
           const lab = el('label');
           lab.textContent = it.label;
           const sel = document.createElement('select');
+          sel.id = fieldId(it.key);
+          lab.htmlFor = sel.id;
           for (const [v, t] of it.options) {
             const o = document.createElement('option');
             o.value = v;
@@ -95,6 +103,8 @@
           lab.textContent = it.label;
           const inp = document.createElement('input');
           inp.type = 'color';
+          inp.id = fieldId(it.key);
+          lab.htmlFor = inp.id;
           const sync = () => (inp.value = P[it.key]);
           inp.addEventListener('input', () => {
             P[it.key] = inp.value;

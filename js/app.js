@@ -188,6 +188,7 @@
   const stage = $('#stage');
   const canvas = $('#gl');
   const toastEl = $('#toast');
+  const errEl = $('#err');
   let toastTimer = 0;
   function toast(msg, ms = 2200) {
     toastEl.textContent = msg;
@@ -196,20 +197,29 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
   }
   function fatal(msg) {
-    const e = $('#err');
-    e.hidden = false;
-    e.textContent = msg;
+    errEl.hidden = false;
+    errEl.textContent = msg;
+    // 出错的页面上，面板 / HUD / 提示条只会盖住错误文案（移动端面板是固定底部弹层）
+    document.body.classList.add('fatal');
+  }
+  function clearFatal() {
+    errEl.hidden = true;
+    errEl.textContent = '';
+    document.body.classList.remove('fatal');
   }
 
+  /* ------------------------------ 精灵画布 ------------------------------ */
+  // 纹理句柄由 initGL() 分配（上下文丢失后需要重新分配），这里只建 2D 画布
+  const SPR = [];
+  for (let i = 0; i < 6; i++) SPR.push({ tex: null, cv: document.createElement('canvas'), x: 0, y: 0, w: 1, h: 1, alpha: 1, scale: 1, pvx: 0, pvy: 0, dirty: true });
+
   /* ------------------------------ WebGL ------------------------------ */
-  const gl = canvas.getContext('webgl2', {
+  const GLCONF = {
     antialias: false, alpha: false, depth: false, stencil: false,
     premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance',
-  });
-  if (!gl) {
-    fatal(tr('你的浏览器不支持 WebGL2，无法运行本测试页。请使用最新版 Chrome / Edge / Safari / Firefox。', 'WebGL2 is not available in this browser. Please use a recent Chrome / Edge / Safari / Firefox.'));
-    return;
-  }
+  };
+  let gl = null;
+  let progScene, progDown, progGlass, vao, texContent, texImg;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -238,20 +248,34 @@
     return { p, u };
   }
 
-  let progScene, progDown, progGlass;
-  try {
-    progScene = program(LG.SH.vert, LG.SH.scene);
-    progDown = program(LG.SH.vert, LG.SH.down);
-    progGlass = program(LG.SH.vert, LG.SH.glass);
-  } catch (e) {
-    fatal(String(e.message || e));
-    console.error(e);
+  /** 创建（或上下文丢失后重建）全部 GPU 资源。成功返回 null，失败返回可读错误。 */
+  function initGL() {
+    gl = canvas.getContext('webgl2', GLCONF);
+    if (!gl) return tr('你的浏览器不支持 WebGL2，无法运行本测试页。请使用最新版 Chrome / Edge / Safari / Firefox。', 'WebGL2 is not available in this browser. Please use a recent Chrome / Edge / Safari / Firefox.');
+    try {
+      progScene = program(LG.SH.vert, LG.SH.scene);
+      progDown = program(LG.SH.vert, LG.SH.down);
+      progGlass = program(LG.SH.vert, LG.SH.glass);
+    } catch (e) {
+      console.error(e);
+      return String((e && e.message) || e);
+    }
+    vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    texContent = makeTex();
+    texImg = makeTex();
+    SPR.forEach((s) => { s.tex = makeTex(); s.dirty = true; });
+    return null;
+  }
+
+  const bootError = initGL();
+  if (bootError) {
+    fatal(bootError);
+    console.error(bootError);
     return;
   }
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  gl.disable(gl.DEPTH_TEST);
-  gl.disable(gl.BLEND);
 
   function texParams() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -287,9 +311,6 @@
     gl.deleteTexture(t.tex);
     gl.deleteFramebuffer(t.fbo);
   }
-
-  const texContent = makeTex();
-  const texImg = makeTex();
 
   /* ------------------------------ 全局状态 ------------------------------ */
   const S = { W: 1, H: 1, px: 1, cw: 1, ch: 1, time: 0, mouse: { x: 0, y: 0 }, lazyHold: false, hidden: new Set() };
@@ -383,8 +404,6 @@
   const KNOB = { w: 38, h: 24 };
 
   /* ------------------------------ 精灵（玻璃上的图标/文字） ------------------------------ */
-  const SPR = [];
-  for (let i = 0; i < 6; i++) SPR.push({ tex: makeTex(), cv: document.createElement('canvas'), x: 0, y: 0, w: 1, h: 1, alpha: 1, scale: 1, pvx: 0, pvy: 0, dirty: true });
   function paintSprite(sp, w, h, fn) {
     const k = S.px;
     sp.cv.width = Math.max(1, Math.ceil(w * k));
@@ -490,13 +509,38 @@
     frameNo = 0;
   }
 
-  function resize() {
+  /**
+   * resize()：重建全部渲染目标 + 重绘精灵 + 重建内容纹理，代价很高。
+   * 移动端地址栏收缩、软键盘、旋转会在一次手势里触发几十次 ResizeObserver，
+   * 所以这里按帧合并，并且尺寸真的没变时直接跳过。
+   */
+  let resizeQueued = false;
+  let ctxLost = false;
+  let lastDpr = window.devicePixelRatio || 1;
+  function requestResize() {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      if (!ctxLost) resize();
+    });
+  }
+
+  function resize(force) {
     const r = stage.getBoundingClientRect();
-    S.W = Math.max(1, r.width);
-    S.H = Math.max(1, r.height);
-    const dpr = Math.min(window.devicePixelRatio || 1, P.dprCap);
-    S.cw = Math.max(1, Math.round(S.W * dpr * P.renderScale));
-    S.ch = Math.max(1, Math.round(S.H * dpr * P.renderScale));
+    const W = Math.max(1, r.width);
+    const H = Math.max(1, r.height);
+    const dpr = window.devicePixelRatio || 1;
+    lastDpr = dpr;
+    const effectiveDpr = Math.min(dpr, P.dprCap);
+    const cw = Math.max(1, Math.round(W * effectiveDpr * P.renderScale));
+    const ch = Math.max(1, Math.round(H * effectiveDpr * P.renderScale));
+    // force：上下文恢复后尺寸不变，但渲染目标已随旧上下文作废，必须重新分配
+    if (!force && W === S.W && H === S.H && cw === S.cw && ch === S.ch) return;
+    S.W = W;
+    S.H = H;
+    S.cw = cw;
+    S.ch = ch;
     S.px = S.cw / S.W;
     canvas.width = S.cw;
     canvas.height = S.ch;
@@ -507,6 +551,18 @@
     paintAllSprites();
     scheduleContent();
   }
+
+  /* 尺寸变化有多个独立来源，必须全部覆盖：
+   *   - 窗口 resize（桌面缩放、旋转屏幕）
+   *   - visualViewport resize（iOS/Android 地址栏收缩、软键盘）
+   *   - ResizeObserver（只有容器变、窗口不变：折叠面板）
+   *   - DPR 变化（拖到另一块缩放不同的屏）：不改变 CSS 尺寸，只能轮询兜底 */
+  function wireResizeWatchers() {
+    window.addEventListener('resize', requestResize, { passive: true });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', requestResize, { passive: true });
+    new ResizeObserver(() => requestResize()).observe(stage);
+  }
+
 
   /* ------------------------------ 场景内容 ------------------------------ */
   let contentTimer = 0;
@@ -568,9 +624,14 @@
     scroll.y = 0;
     updateScrollMax();
   }
+  let lastObjectUrl = null;
   function loadFile(file) {
     if (!file) return;
+    // 上一次上传的 blob URL 一直不撤销的话，每换一张图/一个视频都会泄漏整份文件数据
+    if (scene.isVideo && scene.img && typeof scene.img.pause === 'function') scene.img.pause();
+    if (lastObjectUrl) { URL.revokeObjectURL(lastObjectUrl); lastObjectUrl = null; }
     const url = URL.createObjectURL(file);
+    lastObjectUrl = url;
     P.scene = 'upload';
     panelApi && panelApi.refresh();
     if (file.type.startsWith('video/')) {
@@ -763,6 +824,7 @@
 
   /* ------------------------------ 光源方向 ------------------------------ */
   const gyro = { on: false, gamma: 0, beta: 45 };
+  let gyroBound = false;
   let spinAngle = -135;
   function lightDir(dt) {
     let a = (P.lightAngle * Math.PI) / 180;
@@ -780,11 +842,15 @@
   }
   function requestGyro() {
     const D = window.DeviceOrientationEvent;
+    // 每次把「光源」切到「陀螺仪」都会进这里：监听只能挂一份，否则重复监听会累积
     const attach = () => {
-      window.addEventListener('deviceorientation', (e) => {
-        if (e.gamma == null) return;
-        gyro.on = true; gyro.gamma = e.gamma; gyro.beta = e.beta;
-      });
+      if (!gyroBound) {
+        gyroBound = true;
+        window.addEventListener('deviceorientation', (e) => {
+          if (e.gamma == null) return;
+          gyro.on = true; gyro.gamma = e.gamma; gyro.beta = e.beta;
+        });
+      }
       toast(tr('已启用陀螺仪：倾斜手机观察高光移动', 'Gyroscope on — tilt your phone to move the highlights'));
     };
     if (!D) return toast(tr('当前设备不支持陀螺仪', 'No gyroscope on this device'));
@@ -1020,33 +1086,80 @@
   }, { passive: false });
 
   window.addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) {
-      if (e.code !== 'Space') return;
-    }
+    // 焦点在面板控件上时，空格/字母键属于控件本身（选框用空格切换、select 用首字母跳转）。
+    // 早期版本无条件拦截空格，导致键盘用户无法勾选面板里的复选框。
+    if (isFormTarget(e.target)) return;
     if (e.code === 'Space') { e.preventDefault(); S.lazyHold = true; }
     else if (e.key === 'p' || e.key === 'P') togglePanel();
     else if (e.key === 'd' || e.key === 'D') { P.debug = (P.debug + 1) % 5; panelApi.refresh(); }
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') S.lazyHold = false; });
+  const FORM_TAGS = /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A)$/;
+  function isFormTarget(el) {
+    return !!el && (FORM_TAGS.test(el.tagName) || el.isContentEditable === true);
+  }
 
-  // 拖放上传
+  // 拖放上传：dragenter/dragleave 会在 stage 的每个子元素上各触发一对，
+  // 用计数器才不会在指针仍位于 stage 内时把 dropzone 闪没。
   const dz = $('#dropzone');
-  stage.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('show'); });
-  stage.addEventListener('dragleave', () => dz.classList.remove('show'));
+  let dragDepth = 0;
+  function hasFiles(e) {
+    const t = e.dataTransfer && e.dataTransfer.types;
+    return !t || Array.prototype.indexOf.call(t, 'Files') !== -1;
+  }
+  stage.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    if (!hasFiles(e)) return;
+    dragDepth++;
+    dz.classList.add('show');
+  });
+  stage.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  });
+  stage.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dz.classList.remove('show');
+  });
   stage.addEventListener('drop', (e) => {
     e.preventDefault();
+    dragDepth = 0;
     dz.classList.remove('show');
-    loadFile(e.dataTransfer.files[0]);
+    loadFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
   });
+  // 拖到 stage 之外（面板、窗口外缘）时，浏览器默认会导航到被拖入的文件，整个 demo 会丢状态
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
   $('#file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
 
   /* ------------------------------ 面板 ------------------------------ */
+  function syncPanelA11y() {
+    const collapsed = document.body.classList.contains('collapsed');
+    $('#collapse').setAttribute('aria-expanded', String(!collapsed));
+    $('#openPanel').setAttribute('aria-expanded', String(!collapsed));
+  }
   function togglePanel() {
-    document.body.classList.toggle('collapsed');
-    setTimeout(resize, 30);
+    const willCollapse = !document.body.classList.contains('collapsed');
+    document.body.classList.toggle('collapsed', willCollapse);
+    syncPanelA11y();
+    // 被点击的按钮在 toggle 后被 display:none 隐藏，浏览器会在「更新渲染」阶段把焦点
+    // 收回到 body；那时序晚于普通 setTimeout，所以焦点交接要排到布局更新之后的两帧。
+    const next = willCollapse ? $('#openPanel') : $('#collapse');
+    // 可见性判断用 getClientRects()：#openPanel 是 position:fixed，offsetParent 恒为 null
+    const grab = () => {
+      if (next.isConnected && next.getClientRects().length) next.focus({ preventScroll: true });
+    };
+    setTimeout(() => {
+      resize();
+      grab();
+      // 浏览器可能在同一帧稍后执行「焦点修正」把焦点收回 body：下一帧再确认一次
+      requestAnimationFrame(grab);
+      requestAnimationFrame(() => requestAnimationFrame(grab));
+    }, 30);
   }
   $('#collapse').addEventListener('click', togglePanel);
   $('#openPanel').addEventListener('click', togglePanel);
+  syncPanelA11y();
 
   function applyPreset(k) {
     for (const key of Object.keys(DEF)) if (!NON_OPTICAL.includes(key)) P[key] = DEF[key];
@@ -1319,6 +1432,9 @@
     S.time += dt;
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 0.5) { fpsEl.textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
+    // DPR 轮询兜底：换屏 / 浏览器缩放不会触发任何 resize 事件（读一次属性，成本可忽略）
+    const d = window.devicePixelRatio || 1;
+    if (d !== lastDpr) requestResize();
 
     physics(dt);
     if (SPR[5].dirty) paintPanel();
@@ -1334,17 +1450,58 @@
   }
   // ?timer：用 setTimeout 驱动（仅用于窗口被遮挡、rAF 被浏览器暂停时的调试）
   const useTimer = /[?&]timer/.test(location.search);
+  let pendingFrame = 0;
   function nextFrame() {
-    if (RECORD) return;
-    if (useTimer) setTimeout(() => frame(performance.now()), 16);
-    else requestAnimationFrame(frame);
+    if (RECORD || ctxLost) return;
+    if (useTimer) pendingFrame = setTimeout(() => frame(performance.now()), 16);
+    else pendingFrame = requestAnimationFrame(frame);
+  }
+  function stopLoop() {
+    if (!pendingFrame) return;
+    cancelAnimationFrame(pendingFrame);
+    clearTimeout(pendingFrame);
+    pendingFrame = 0;
+  }
+  function startLoop() {
+    if (RECORD || ctxLost || pendingFrame) return;
+    last = performance.now();
+    fpsAcc = 0; fpsN = 0;
+    if (useTimer) pendingFrame = setTimeout(() => frame(performance.now()), 16);
+    else pendingFrame = requestAnimationFrame(frame);
   }
 
-  /* ------------------------------ 语言切换 ------------------------------ */
-  document.querySelectorAll('.lang button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.lang === LG.lang);
-    b.addEventListener('click', () => { if (b.dataset.lang !== LG.lang) LG.setLang(b.dataset.lang); });
+  /* ------------------------------ WebGL 上下文丢失 / 恢复 ------------------------------
+   * 丢失时浏览器会作废全部 GL 对象（程序、纹理、FBO），preventDefault() 只保证
+   * 上下文能被恢复，不重建资源的话恢复后画面就是全黑。这里在 restored 时重建
+   * 程序/纹理/渲染目标并重新上传内容与精灵，然后重启循环。 */
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    ctxLost = true;
+    stopLoop();
+    fatal(tr('WebGL 上下文丢失，正在尝试恢复…', 'WebGL context lost — attempting to restore…'));
   });
+  canvas.addEventListener('webglcontextrestored', () => {
+    const err = initGL();
+    if (err) {
+      fatal(err);
+      return;
+    }
+    ctxLost = false;
+    clearFatal();
+    // 旧上下文的 texture/FBO 句柄已经作废：先丢引用（不要对死上下文调 delete），
+    // 再 resize(true) 强制重新分配渲染目标，否则 resize 会因尺寸未变而早退，
+    // 之后每帧都在绑定属于旧上下文的对象（INVALID_OPERATION 刷屏 + 白屏）。
+    TG.scene = null;
+    TG.A = null;
+    TG.lv.length = 0;
+    if (scene.mode === 2 && scene.img && !scene.isVideo) uploadTex(texImg, scene.img);
+    resize(true);              // 重建渲染目标 + 重绘精灵 + 重建内容纹理
+    startLoop();
+    toast(tr('WebGL 上下文已恢复', 'WebGL context restored'));
+  });
+
+  /* ------------------------------ 语言切换 ------------------------------
+   * 接线在 i18n.js 里（initGL 失败时 app.js 会提前退出，语言按钮仍须可用） */
 
   /* ------------------------------ 录制模式（?record）：逐帧确定性渲染，供 tools/record.mjs 使用 ------------------------------ */
   if (RECORD) {
@@ -1394,11 +1551,11 @@
 
   /* ------------------------------ 启动 ------------------------------ */
   computeSpectral();
-  new ResizeObserver(() => resize()).observe(stage);
+  wireResizeWatchers();
   if (RECORD || window.matchMedia('(max-width: 760px)').matches) document.body.classList.add('collapsed');
+  syncPanelA11y();
   resize();
   setScene();
-  nextFrame();
+  startLoop();
   setTimeout(() => $('#hint').classList.add('hide'), RECORD ? 0 : 9000);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fatal(tr('WebGL 上下文丢失，请刷新页面。', 'WebGL context lost — please reload.')); });
 })();

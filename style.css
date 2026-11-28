@@ -28,7 +28,9 @@ html, body {
 #hud span { padding: 5px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.06); }
 #hint {
   position: absolute; left: 50%; top: 50px; transform: translateX(-50%);
-  max-width: calc(100% - 140px); text-align: center;
+  /* 绝对定位 + 只有 left:50%：shrink-to-fit 宽度会被压成「右半屏」，
+     窄屏下文案被挤成 4~5 行的竖条；max-content 让它按内容撑开，再受 max-width 约束 */
+  width: max-content; max-width: calc(100% - 140px); text-align: center;
   padding: 7px 12px; border-radius: 999px;
   background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 12px; pointer-events: none;
   transition: opacity 0.8s ease, transform 0.8s ease;
@@ -49,8 +51,22 @@ html, body {
 #err {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px;
   background: #111; color: #ff6b6b; font-size: 15px; text-align: center; white-space: pre-wrap;
+  z-index: 40;
 }
 #err[hidden] { display: none; }
+/* 致命错误（无 WebGL2 / 上下文丢失）：面板、HUD、提示条都只会盖住错误文案 */
+body.fatal #panel,
+body.fatal #openPanel,
+body.fatal #hint,
+body.fatal #hud,
+body.fatal #dropzone { display: none !important; }
+body.fatal #stage { height: 100% !important; margin: 0 !important; }
+
+/* 键盘焦点必须可见（面板开关、语言按钮、滑杆、select、按钮） */
+:focus-visible { outline: 2px solid #6cb4ff; outline-offset: 2px; }
+.lang button:focus-visible { outline-offset: 1px; }
+input[type=range]:focus-visible { outline-offset: 4px; border-radius: 4px; }
+summary:focus-visible { outline-offset: -2px; }
 
 /* ---------------- 面板 ---------------- */
 #panel {
@@ -159,7 +175,10 @@ body.collapsed #openPanel { display: flex; }
     border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0;
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
   }
+  /* 底部弹层打开时把画布让出这 58%，否则玻璃控件全被面板盖住，调参看不到效果 */
+  body:not(.collapsed) #stage { height: 42%; }
   #openPanel { top: 66px; bottom: auto; right: 12px; }
-  #hint { top: 66px; max-width: calc(100% - 32px); font-size: 11px; border-radius: 12px; }
+  /* 提示条与「参数」按钮同高时会互相压住，挪到按钮下方一行 */
+  #hint { top: 106px; max-width: calc(100% - 32px); font-size: 11px; border-radius: 12px; }
   #toast { bottom: 100px; }
 }
