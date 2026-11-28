@@ -25,14 +25,29 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hexRGB = (h) => {
-    let s = String(h || '#ffffff').replace('#', '');
+    let s = String(h || '#ffffff').trim().replace('#', '');
+    if (s.length === 8) s = s.slice(0, 6);          // #rrggbbaa: alpha comes from tintA, keep the rgb
+    else if (s.length === 4) s = s.slice(0, 3);     // #rgba
     if (s.length === 3) s = s.split('').map((c) => c + c).join('');
+    if (!/^[0-9a-f]{6}$/i.test(s)) return [1, 1, 1]; // unusable color → neutral tint, not black
     const n = parseInt(s, 16);
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   };
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const $ = (q) => (typeof q === 'string' ? document.querySelector(q) : q);
   const $$ = (q) => (typeof q === 'string' ? Array.from(document.querySelectorAll(q)) : q instanceof Element ? [q] : Array.from(q || []));
+  /* A single NaN/Infinity in a numeric option does not degrade gracefully: it is copied into the
+     uniform arrays and spreads through the merge weights (and the CSS strings), blanking the whole
+     group. Drop such values with a warning instead of drawing garbage. */
+  const cleanParams = (src, label) => {
+    const out = {};
+    for (const k in src) {
+      const v = src[k];
+      if (typeof v === 'number' && !isFinite(v)) { console.warn('[liquid-glass] ignoring non-finite ' + label + '.' + k + ' (' + v + ')'); continue; }
+      out[k] = v;
+    }
+    return out;
+  };
 
   class Spring {
     constructor(v, response = 0.35, damping = 0.8) { this.v = v; this.t = v; this.vel = 0; this.k = (2 * Math.PI / response) ** 2; this.c = (4 * Math.PI * damping) / response; }
@@ -194,6 +209,14 @@
     el.style.setProperty('--lg-fg', tone === 'light' ? '#0b0b0f' : '#ffffff');
     el.style.setProperty('--lg-fg-2', tone === 'light' ? 'rgba(11,11,15,.6)' : 'rgba(255,255,255,.7)');
     el.style.setProperty('--lg-pill', tone === 'light' ? 'rgba(0,0,0,.075)' : 'rgba(255,255,255,.16)');
+  }
+  /* remove()/destroy() must hand the element back exactly as it was: the tone attribute and the
+     --lg-* variables would otherwise stay behind and keep recolouring the page's own text. */
+  function clearTone(el) {
+    delete el.dataset.lgTone;
+    el.style.removeProperty('--lg-fg');
+    el.style.removeProperty('--lg-fg-2');
+    el.style.removeProperty('--lg-pill');
   }
 
   /* ================================================================== *
@@ -409,6 +432,7 @@
       pill.setAttribute('aria-hidden', 'true');
       pill.style.cssText = 'position:absolute;left:0;top:0;z-index:-1;pointer-events:none;border-radius:999px;background:var(--lg-pill,rgba(127,127,127,.16));';
       bar.prepend(pill);
+      this.savedItems = this.items.map((it) => it.style.transition);
       this.items.forEach((it, i) => {
         it.classList.toggle('lg-selected', i === this.sel);
         it.style.transition = (it.style.transition ? it.style.transition + ',' : '') + 'scale .35s cubic-bezier(.34,1.56,.64,1)';
@@ -500,7 +524,11 @@
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._up);
       this.pill.remove();
-      this.items.forEach((it) => { it.classList.remove('lg-selected'); it.style.scale = ''; });
+      this.items.forEach((it, i) => {
+        it.classList.remove('lg-selected');
+        it.style.scale = '';
+        if (this.savedItems) it.style.transition = this.savedItems[i];
+      });
       Object.assign(this.bar.style, this.saved);
     }
   }
@@ -513,7 +541,7 @@
     constructor(opts) {
       this.kind = 'webgl';
       this.opts = opts;
-      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, opts.params || {});
+      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, cleanParams(opts.params || {}, 'params'));
       this.auto = opts.preset === 'auto';
       this.items = [];
       this.groupSeq = 100;
@@ -541,8 +569,28 @@
       this.container.prepend(cv);
 
       const gl = (this.gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' }));
-      if (!gl) throw new Error('WebGL2 unavailable');
-      this._init();
+      // Everything above has already mutated the page (stray canvas in the container, container
+      // position/isolation, background opacity 0). create() falls back to the DOM engine on a throw,
+      // so a failure here must undo that or the background image stays invisible for good.
+      try {
+        if (!gl) throw new Error('WebGL2 unavailable: getContext("webgl2") returned null');
+        this._init();
+      } catch (e) {
+        cv.remove();
+        Object.assign(this.container.style, this._savedContainer);
+        if (bgEl && bgEl !== this.container) bgEl.style.opacity = this._savedBgOpacity;
+        throw e;
+      }
+      // A lost context must not keep running the loop against a dead GL object; wait for the
+      // browser to hand a fresh one back, then rebuild programs, targets and the background texture.
+      this._ctxLost = false;
+      this._onLost = (e) => { e.preventDefault(); this._ctxLost = true; };
+      this._onRestored = () => {
+        this._ctxLost = false;
+        try { this._reinit(); } catch (err) { console.error('[liquid-glass] WebGL context restore failed:', err); }
+      };
+      cv.addEventListener('webglcontextlost', this._onLost, false);
+      cv.addEventListener('webglcontextrestored', this._onRestored, false);
       this.setBackground(opts.background);
       this._ro = new ResizeObserver(() => (this._dirtySize = true));
       this._ro.observe(this.container);
@@ -557,31 +605,48 @@
 
     _init() {
       const gl = this.gl;
-      const compile = (type, src) => {
+      // Name the failing stage: a bare info log is unreadable in a console full of them.
+      const compile = (type, src, name) => {
         const s = gl.createShader(type);
         gl.shaderSource(s, src); gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          const log = (gl.getShaderInfoLog(s) || '').trim();
+          gl.deleteShader(s);
+          throw new Error('[liquid-glass] ' + name + ' shader failed to compile: ' + (log || '(no info log)'));
+        }
         return s;
       };
-      const prog = (fs) => {
+      const prog = (fs, name) => {
         const p = gl.createProgram();
-        gl.attachShader(p, compile(gl.VERTEX_SHADER, SH.vert));
-        gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, SH.vert, name + ' vertex'));
+        gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs, name + ' fragment'));
         gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          const log = (gl.getProgramInfoLog(p) || '').trim();
+          gl.deleteProgram(p);
+          throw new Error('[liquid-glass] ' + name + ' program failed to link: ' + (log || '(no info log)'));
+        }
         const u = {};
         const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
         for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name); }
         return { p, u: new Proxy(u, { get: (t, k) => (k in t ? t[k] : null) }) };
       };
-      this.pScene = prog(SH.scene);
-      this.pDown = prog(SH.down);
-      this.pGlass = prog(SH.glass);
+      this.pScene = prog(SH.scene, 'scene');
+      this.pDown = prog(SH.down, 'downsample');
+      this.pGlass = prog(SH.glass, 'glass');
       gl.bindVertexArray(gl.createVertexArray());
       this.texBg = this._tex();
       this.lv = [];
       this.U = { g0: new Float32Array(MAXS * 4), g1: new Float32Array(MAXS * 4), g2: new Float32Array(MAXS * 4), m0: new Float32Array(MAXS * 4), m1: new Float32Array(MAXS * 4), m2: new Float32Array(MAXS * 4) };
       this.spec = spectral(this.P);
+    }
+    /** Rebuild everything after webglcontextrestored: all GL objects died with the old context. */
+    _reinit() {
+      this.sceneT = null; this.A = null; this.lv = []; this.cw = 0; this.ch = 0;
+      this._init();                                   // programs, VAO, placeholder texture, uniform arrays
+      if (this.bg) this._upload(this.bg.src);         // a static background is not re-uploaded by render()
+      this._dirtySize = true;                         // _resize() reallocates sceneT/A/pyramid at cw/ch = 0
+      this._last = performance.now();                 // no dt spike from the frames spent without a context
     }
     _tex() {
       const gl = this.gl, t = gl.createTexture();
@@ -607,11 +672,12 @@
       return { tex, fbo, w, h };
     }
     _upload(src) {
+      if (this._destroyed || this._ctxLost) return;
       const gl = this.gl;
       gl.bindTexture(gl.TEXTURE_2D, this.texBg);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } catch (e) { console.warn('[liquid-glass] background upload failed (CORS?)', e); }
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } catch (e) { console.warn('[liquid-glass] background upload failed (cross-origin image needs CORS headers):', e); }
     }
 
     /** background: <img> | <video> | <canvas> | selector | URL | { colors: [...], angle } | CSS color string */
@@ -620,12 +686,19 @@
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => this._setMedia(img, img.naturalWidth, img.naturalHeight, false);
+        img.onerror = () => console.warn('[liquid-glass] background image failed to load: ' + bg);
         img.src = bg;
         return;
       }
       if (typeof bg === 'string' && /^(#[0-9a-f]{3,8}$|rgb|hsl)/i.test(bg)) bg = { colors: [bg, bg] };
-      if (typeof bg === 'string') bg = $(bg);
-      if (bg && bg.colors) {
+      if (typeof bg === 'string') {
+        const sel = bg;
+        bg = $(sel);
+        // A selector that matches nothing used to leave the placeholder grey with no explanation.
+        if (!bg) { console.warn('[liquid-glass] background selector matched nothing: ' + sel); return; }
+      }
+      if (!bg) return;
+      if (bg.colors) {
         const c = document.createElement('canvas'); c.width = 512; c.height = 512;
         const x = c.getContext('2d');
         const a = ((bg.angle == null ? 135 : bg.angle) * Math.PI) / 180;
@@ -637,15 +710,24 @@
       }
       if (bg instanceof HTMLImageElement) {
         const go = () => this._setMedia(bg, bg.naturalWidth, bg.naturalHeight, false);
-        if (bg.complete && bg.naturalWidth) go(); else bg.addEventListener('load', go, { once: true });
+        const fail = () => console.warn('[liquid-glass] background <img> is not loaded (cross-origin images need crossorigin="anonymous" + CORS headers): ' + (bg.currentSrc || bg.src));
+        if (bg.complete) { if (bg.naturalWidth) go(); else fail(); }
+        else { bg.addEventListener('load', go, { once: true }); bg.addEventListener('error', fail, { once: true }); }
       } else if (bg instanceof HTMLVideoElement) {
         const go = () => this._setMedia(bg, bg.videoWidth, bg.videoHeight, true);
-        if (bg.readyState >= 2) go(); else bg.addEventListener('loadeddata', go, { once: true });
+        if (bg.readyState >= 2) go();
+        else {
+          bg.addEventListener('loadeddata', go, { once: true });
+          bg.addEventListener('error', () => console.warn('[liquid-glass] background <video> failed to load a frame: ' + (bg.currentSrc || bg.src)), { once: true });
+        }
       } else if (bg instanceof HTMLCanvasElement) {
         this._setMedia(bg, bg.width, bg.height, this.opts.liveBackground !== false);
+      } else {
+        console.warn('[liquid-glass] unsupported background — expected <img>, <video>, <canvas>, a selector, a URL, { colors } or a CSS color:', bg);
       }
     }
     _setMedia(src, w, h, live) {
+      if (this._destroyed) return;                    // a late image/video load after destroy()
       this.bg = { src, w: Math.max(1, w), h: Math.max(1, h), live };
       this._upload(src);
       this._buildLum();
@@ -696,7 +778,7 @@
       const top = hr.top - cr.top + this.container.scrollTop - this.container.clientTop;
       this.cssW = Math.max(1, hr.width);
       this.cssH = Math.max(1, hr.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, this.P.maxDpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, this.P.maxDpr > 0 ? this.P.maxDpr : DEFAULTS.maxDpr);
       const cw = Math.max(1, Math.round(this.cssW * dpr)), ch = Math.max(1, Math.round(this.cssH * dpr));
       Object.assign(this.canvas.style, { left: left + 'px', top: top + 'px', width: this.cssW + 'px', height: this.cssH + 'px' });
       if (cw === this.cw && ch === this.ch) return;
@@ -714,10 +796,14 @@
     add(target, o) {
       const els = $$(target);
       const out = [];
+      o = cleanParams(o || {}, 'add() option');
       for (const el of els) {
+        // adding the same element twice used to stack two items: two shapes, two Motion instances
+        // fighting over style.translate, and the second one saving the already-blanked inline style
+        if (this.items.some((i) => i.el === el)) this.remove(el);
         const it = {
-          el, o: Object.assign({}, o || {}), press: new Spring(0, 0.3, 0.55), adapt: new Spring(1, 0.5, 1), light: true, seen: false,
-          group: o && o.group != null ? o.group : this.groupSeq++,
+          el, o: Object.assign({}, o), press: new Spring(0, 0.3, 0.55), adapt: new Spring(1, 0.5, 1), light: true, seen: false,
+          group: o.group != null ? o.group : this.groupSeq++,
           saved: { background: el.style.background, backdropFilter: el.style.backdropFilter, webkitBackdropFilter: el.style.webkitBackdropFilter, boxShadow: el.style.boxShadow, position: el.style.position, zIndex: el.style.zIndex },
         };
         el.style.background = 'transparent';
@@ -741,6 +827,7 @@
         if (!els.includes(it.el)) return true;
         Object.assign(it.el.style, it.saved);
         it.el.classList.remove('lg-glass');
+        clearTone(it.el);
         if (it.motion) it.motion.destroy();
         return false;
       });
@@ -755,6 +842,10 @@
     tabbar(target, o) {
       const bar = $(target);
       if (!bar) return null;
+      // one controller per bar: a second tabbar() call used to stack a second pill and a second
+      // set of pointer listeners, so every slide selected twice
+      const prev = this.tabbars.filter((t) => t.bar === bar);
+      if (prev.length) { prev.forEach((t) => t.destroy()); this.tabbars = this.tabbars.filter((t) => t.bar !== bar); }
       if (!this.items.some((i) => i.el === bar)) this.add(bar, Object.assign({ role: 'tabbar', interactive: false }, (o && o.glass) || {}));
       const it = this.items.find((i) => i.el === bar);
       if (it && it.motion) { it.motion.destroy(); it.motion = null; }
@@ -765,7 +856,7 @@
     }
     item(el) { const e = $(el); return this.items.find((i) => i.el === e); }
     set(params) {
-      Object.assign(this.P, params);
+      Object.assign(this.P, cleanParams(params || {}, 'params'));
       this.spec = spectral(this.P);
       this._dirtySize = true;
     }
@@ -797,13 +888,20 @@
       this._raf = requestAnimationFrame(this._loop);
       const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000));
       this._last = now;
-      if (!this.visible || document.hidden) return;
-      try { this.render(dt); } catch (e) { console.error('[liquid-glass]', e); cancelAnimationFrame(this._raf); }
+      if (this._ctxLost || !this.visible || document.hidden) return;
+      try { this.render(dt); this._errs = 0; }
+      catch (e) {
+        // One bad frame must not silently kill the renderer forever (the old code cancelled the
+        // loop and stopped repainting for the rest of the page's life); stop only if it keeps failing.
+        this._errs = (this._errs || 0) + 1;
+        if (this._errs <= 3) console.error('[liquid-glass] render failed (' + this._errs + '/3):', e);
+        if (this._errs >= 3) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      }
     }
 
     render(dt) {
       const gl = this.gl, P = this.P;
-      if (this._dirtySize) { this._dirtySize = false; this._resize(); }
+      this._dirtySize = false;
       this._resize(); // cheap when unchanged; keeps the canvas glued to the host while scrolling
       this.time += dt;
       this.glow0.a.step(dt); this.glow1.a.step(dt);
@@ -843,11 +941,21 @@
           }
         }
         if (this.auto && it.rec) per = it.rec;
+        // per-element `tone` (documented option) forces the light/dark adaptation instead of measuring it
+        if (o.tone === 'light' || o.tone === 'dark') {
+          it.light = o.tone === 'light';
+          it.adapt.t = it.light ? 1 : 0;
+          it.seen = true;
+          setTone(it.el, o.tone);
+        }
         const sc = 1;
         const rad = o.radius != null ? o.radius : parseRadius(it.el, w, h);
         const frost = o.frost != null ? o.frost : per.frost != null ? per.frost : P.frost;
         const bez = o.bezel != null ? o.bezel : per.bezel != null ? per.bezel : 0;
-        const thick = o.thickness != null ? o.thickness / P.thickness : per.thickness != null ? per.thickness / P.thickness : 1;
+        // thickness is a ratio of the global thickness; a global 0 (documented range starts at 0)
+        // used to turn every per-element thickness into Infinity, which poisons the uniforms
+        const tBase = Math.max(P.thickness, 1e-3);
+        const thick = o.thickness != null ? o.thickness / tBase : per.thickness != null ? per.thickness / tBase : 1;
         shapes.push({
           x, y, w: w * sc, h: h * sc, r: rad * sc, g: it.group, sa: jl ? jl.sa : 0, s: jl ? jl.s : 0,
           tint: o.tint ? [...hexRGB(o.tint), o.tintA == null ? 0.25 : o.tintA] : P.tintA > 0 ? [...hexRGB(P.tint), P.tintA] : [1, 1, 1, 0],
@@ -940,6 +1048,8 @@
     _uploadShapes(u, arr) {
       const gl = this.gl, k = this.px, U = this.U, P = this.P;
       const n = Math.min(arr.length, MAXS);
+      // Silent truncation used to drop the tail of the array (and with it a merge group) without a word.
+      if (arr.length > MAXS && !this._warnedMax) { this._warnedMax = true; console.warn('[liquid-glass] ' + arr.length + ' glass shapes, only the first ' + MAXS + ' are drawn (MAXS); later elements stay unrendered'); }
       for (let i = 0; i < n; i++) {
         const s = arr[i];
         const hw = (s.w / 2) * k, hh = (s.h / 2) * k, minHalf = Math.min(hw, hh);
@@ -958,7 +1068,12 @@
       gl.uniform4fv(u.u_m0, U.m0); gl.uniform4fv(u.u_m1, U.m1); gl.uniform4fv(u.u_m2, U.m2);
     }
     destroy() {
+      if (this._destroyed) return;                    // double destroy() used to loseContext twice
+      this._destroyed = true;
       cancelAnimationFrame(this._raf);
+      this._raf = 0;
+      this.canvas.removeEventListener('webglcontextlost', this._onLost, false);
+      this.canvas.removeEventListener('webglcontextrestored', this._onRestored, false);
       this._ro.disconnect(); this._io.disconnect();
       this.tabbars.forEach((t) => t.destroy());
       this.tabbars = [];
@@ -966,6 +1081,8 @@
       this.canvas.remove();
       Object.assign(this.container.style, this._savedContainer);
       if (this.bgEl && this._savedBgOpacity !== undefined) this.bgEl.style.opacity = this._savedBgOpacity;
+      // release the context itself: browsers cap live WebGL contexts (~16) and destroy()/create()
+      // cycles (auto-tune examples do this on every slider move) must not exhaust them
       const ext = this.gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
     }
@@ -1095,7 +1212,7 @@
     constructor(opts) {
       this.kind = isChromium ? 'dom' : 'dom-fallback';
       this.opts = opts;
-      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, opts.params || {});
+      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, cleanParams(opts.params || {}, 'params'));
       this.items = [];
       if (!svgHost) {
         svgHost = svgEl('svg', { width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none' });
@@ -1117,8 +1234,11 @@
     _schedule(it) { clearTimeout(it.timer); it.timer = setTimeout(() => this._apply(it), 40); }
     add(target, o) {
       const out = [];
+      o = cleanParams(o || {}, 'add() option');
       for (const el of $$(target)) {
-        const it = { el, o: Object.assign({}, o || {}), id: 'lg-f' + ++filterSeq, saved: { backdropFilter: el.style.backdropFilter, webkitBackdropFilter: el.style.webkitBackdropFilter, background: el.style.background, boxShadow: el.style.boxShadow, transition: el.style.transition, transform: el.style.transform } };
+        // re-adding must not stack items (double Motion, and `saved` capturing the glassed style)
+        if (this.items.some((i) => i.el === el)) this.remove(el);
+        const it = { el, o: Object.assign({}, o), id: 'lg-f' + ++filterSeq, saved: { backdropFilter: el.style.backdropFilter, webkitBackdropFilter: el.style.webkitBackdropFilter, background: el.style.background, boxShadow: el.style.boxShadow, transition: el.style.transition, transform: el.style.transform } };
         el.classList.add('lg-glass');
         if ((this.P.interactive && it.o.interactive !== false) || it.o.draggable) {
           it.motion = new Motion(el, it.o, { boundsEl: el.offsetParent || el.parentElement });
@@ -1145,6 +1265,7 @@
       return { P, w: r.width, h: r.height };
     }
     _apply(it) {
+      if (this._destroyed) return;
       const el = it.el;
       const { P, w, h } = this._params(it);
       if (w < 2 || h < 2) return;
@@ -1162,7 +1283,8 @@
         return;
       }
       const r = it.o.radius != null ? it.o.radius : parseRadius(el, w, h);
-      const key = [Math.round(w), Math.round(h), Math.round(r), P.ior, P.thickness, P.bezel, P.base, P.refr, P.profile, P.lightAngle, P.rimI, P.rimW, P.glareI, P.glareR, P.cornerN, P.fresnel, P.contact, P.shadowR, P.shadowA, P.noInvert].join('|');
+      // every parameter bakeMaps() reads must be in here, or lg.set() leaves the maps stale
+      const key = [Math.round(w), Math.round(h), Math.round(r), P.ior, P.thickness, P.bezel, P.base, P.refr, P.profile, P.lightAngle, P.rimI, P.rimW, P.rimFar, P.glareI, P.glareR, P.glareConv, P.glareFar, P.cornerN, P.fresnel, P.contact, P.shadowR, P.shadowA, P.noInvert].join('|');
       if (it.key !== key) {
         it.key = key;
         it.maps = bakeMaps(w, h, r, P);
@@ -1196,11 +1318,18 @@
       el.style.backdropFilter = `url(#${it.id})`;
       el.style.webkitBackdropFilter = `url(#${it.id})`;
     }
-    set(params) { Object.assign(this.P, params); this.items.forEach((it) => this._apply(it)); }
+    set(params) { Object.assign(this.P, cleanParams(params || {}, 'params')); this.items.forEach((it) => this._apply(it)); }
     item(el) { const e = $(el); return this.items.find((i) => i.el === e); }
     tabbar(target, o) {
       const bar = $(target);
       if (!bar) return null;
+      // one controller per bar: a second tabbar() call would stack a second pill + droplet and
+      // double every lg:change emission
+      const prev = this.tabbars.filter((t) => t.bar === bar);
+      if (prev.length) {
+        prev.forEach((t) => { t.destroy(); if (t.drop) { this.remove(t.drop); t.drop.remove(); } });
+        this.tabbars = this.tabbars.filter((t) => t.bar !== bar);
+      }
       if (!this.items.some((i) => i.el === bar)) this.add(bar, Object.assign({ role: 'tabbar', interactive: false }, (o && o.glass) || {}));
       const it = this.items.find((i) => i.el === bar);
       if (it && it.motion) { it.motion.destroy(); it.motion = null; }
@@ -1238,16 +1367,21 @@
       const els = $$(target);
       this.items = this.items.filter((it) => {
         if (!els.includes(it.el)) return true;
+        clearTimeout(it.timer);              // a pending _schedule() would re-glass the element after removal
         this._ro.unobserve(it.el);
         if (it.filter) it.filter.remove();
         Object.assign(it.el.style, it.saved);
         it.el.classList.remove('lg-glass');
+        clearTone(it.el);
         if (it.motion) it.motion.destroy();
         return false;
       });
     }
     destroy() {
+      if (this._destroyed) return;
+      this._destroyed = true;
       cancelAnimationFrame(this._raf);
+      this._raf = 0;
       this.tabbars.forEach((t) => { t.destroy(); t.drop.remove(); });
       this.tabbars = [];
       this.remove(this.items.map((i) => i.el));
@@ -1267,7 +1401,7 @@
     const wantGL = opts.engine === 'webgl' || (opts.engine !== 'dom' && opts.background != null);
     let engine;
     if (wantGL) {
-      try { engine = new GLEngine(opts); } catch (e) { console.warn('[liquid-glass] WebGL engine unavailable, using DOM engine:', e.message); }
+      try { engine = new GLEngine(opts); } catch (e) { console.warn('[liquid-glass] WebGL engine unavailable, using DOM engine:', (e && e.message) || e); }
     }
     if (!engine) engine = new DOMEngine(opts);
     const api = {
@@ -1286,6 +1420,20 @@
     return api;
   }
 
+  /* Feature probe. A WebGL2 context created here and left alive counts against the browser's live
+     context limit for as long as this module is loaded, so hand it straight back. */
+  const probeWebGL2 = () => {
+    if (typeof document === 'undefined') return false;
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2');
+      if (!gl) return false;
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (ext) ext.loseContext();
+      return true;
+    } catch (e) { return false; }
+  };
+
   return {
     version: '1.2.0',
     create,
@@ -1294,6 +1442,6 @@
     defaults: DEFAULTS,
     bakeMaps,
     Spring,
-    supports: { webgl2: typeof document !== 'undefined' && !!document.createElement('canvas').getContext('webgl2'), svgBackdrop: isChromium },
+    supports: { webgl2: probeWebGL2(), svgBackdrop: isChromium },
   };
 });
