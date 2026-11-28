@@ -21,18 +21,18 @@ the ones marked **per-element** can also be passed to `lg.add(el, { … })`.
 
 | Param | Default | Range | Meaning |
 |---|---|---|---|
-| `disp` | 0.08 | 0–0.5 | IOR spread across the visible spectrum (red → violet). 0.03 subtle, 0.08 natural, 0.2+ prism. |
-| `dispN` | 7 | 1–16 | Spectral samples. 3 = RGB split; 6–9 = smooth rainbow; more costs GPU. DOM engine always uses 3 channels. |
+| `disp` | 0.16 | 0–0.5 | IOR spread across the visible spectrum (red → violet). 0.03 subtle, 0.08–0.16 natural, 0.2+ prism. |
+| `dispN` | 10 | 1–16 | Spectral samples. 3 = RGB split; 6–9 = smooth rainbow; more costs GPU. DOM engine always uses 3 channels. |
 
 ## Material
 
 | Param | Default | Range | Meaning |
 |---|---|---|---|
-| `frost` **per-element** | 1.5 | 0–40 | Backdrop blur (σ). 0 = Clear material; 1.5–4 = Regular; 6–14 = thick panels/sheets. Too much frost hides the lensing. |
+| `frost` **per-element** | 0.5 | 0–40 | Backdrop blur (σ). 0 = Clear material; 0.5–4 = the default and Regular range; 6–14 = thick panels/sheets. Too much frost hides the lensing. |
 | `sat` | 1.35 | 0–2.5 | Vibrancy — saturation of what is seen through the glass. |
 | `bright` | 1.04 | 0.6–1.4 | Brightness multiplier of the backdrop. |
 | `tint`, `tintA` **per-element** | `#fff`, 0 | color, 0–1 | Colored glass. Keep `tintA` ≤ 0.35 so the content still shows. |
-| `veil` **per-element** | 0.06 | 0–0.5 | Adaptive veil: white over light content, black over dark content. Raises legibility of glass text. |
+| `veil` **per-element** | 0.035 | 0–0.5 | Adaptive veil: white over light content, black over dark content. Raises legibility of glass text. |
 | `adapt` | 1 | 0–1 | How much the veil/tone follows the background (0 = always light). |
 
 ## Light
@@ -40,8 +40,8 @@ the ones marked **per-element** can also be passed to `lg.add(el, { … })`.
 | Param | Default | Range | Meaning |
 |---|---|---|---|
 | `lightAngle` | −135 | −180–180 | Direction the light comes from, in screen space (−135 = top-left, −90 = top). |
-| `rimI` / `rimW` / `rimFar` | 0.85 / 2.2 / 0.6 | | Thin rim line: intensity, width, strength on the side facing away from the light. |
-| `glareI` / `glareR` / `glareConv` / `glareFar` | 0.9 / 14 / 2.2 / 0.55 | | Broad specular inside the rim: intensity, reach inward, angular focus, far-side strength. Colored by the content. |
+| `rimI` / `rimW` / `rimFar` | 0.8 / 1.3 / 0.6 | | Thin rim line: intensity, width, strength on the side facing away from the light. |
+| `glareI` / `glareR` / `glareConv` / `glareFar` | 0.55 / 9 / 2.6 / 0.55 | | Broad specular inside the rim: intensity, reach inward, angular focus, far-side strength. Colored by the content. |
 | `fresnel` | 0.5 | 0–1 | Reflection at grazing angles: outside content mirrored into the very edge. |
 | `contact` | 1.2 | 0–3 | The shadow under the glass, refracted into the rim: a curved grey inner ring that makes the glass read as thick on light backgrounds. |
 
@@ -51,6 +51,12 @@ the ones marked **per-element** can also be passed to `lg.add(el, { … })`.
 |---|---|---|---|
 | `shadowA` / `shadowR` / `shadowY` | 0.22 / 24 / 8 | | Drop shadow opacity, softness, offset. Per-element `shadow` multiplies opacity. |
 | `mergeK` | 0 | 0–140 | Liquid merge distance (smooth-min of SDFs) for elements sharing the same `group`. |
+
+## Performance
+
+| Param | Default | Range | Meaning |
+|---|---|---|---|
+| `maxDpr` | 2 | 1–3 | Cap on the device pixel ratio of the WebGL canvas. Drop to 1.5 on phones. |
 
 ## Motion (per element, both engines)
 
@@ -91,7 +97,7 @@ Events (bubble): `lg:dragstart`, `lg:drag`, `lg:dragend` (`detail: { x, y, vx, v
 | `background` | `<img>`, `<video>`, `<canvas>`, selector, URL, `{ colors: [...], angle }` or a CSS color → WebGL engine. |
 | `container` | Element the canvas is placed in (default: the background's parent). |
 | `engine` | `'webgl'` or `'dom'` to force an engine. |
-| `preset` | `'regular'`, `'clear'`, `'thick'`, `'prism'`, `'subtle'`, `'tinted'`, or `'auto'` (measure background & choose per element). |
+| `preset` | `'default'`, `'regular'`, `'clear'`, `'crystal'`, `'thick'`, `'prism'`, `'subtle'`, `'tinted'`, or `'auto'` (measure the background and choose per element, WebGL engine). |
 | `params` | Parameter overrides. |
 | `liveBackground` | For `<canvas>` backgrounds: re-upload every frame (default true). |
 | `respectReducedTransparency` | Default true: heavy frost when the OS asks for reduced transparency. |

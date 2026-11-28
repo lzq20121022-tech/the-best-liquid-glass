@@ -5,7 +5,7 @@ description: Add a physically based, Apple-style Liquid Glass effect (real Snell
 
 # Liquid Glass
 
-A drop-in library (`assets/liquid-glass.js`, no dependencies, ~65 KB) plus the rules for tuning it to a scene.
+A drop-in library (`assets/liquid-glass.js`, no dependencies, 98.6 KB) plus the rules for tuning it to a scene.
 It is the same renderer as the demo at the repository root, packaged for real sites.
 
 ## How it works (so you can reason about parameters)
@@ -163,7 +163,8 @@ shadow, group, interactive, tone, draggable, pressScale, jelly`. Elements with t
 
 ## Files
 
-- `assets/liquid-glass.js` – the library (UMD; `window.LiquidGlass` or `require`).
+- `assets/liquid-glass.js` – the library (UMD; `window.LiquidGlass` or `require`), version 1.2.0 (`LiquidGlass.version`).
 - `references/parameters.md` – every parameter: physical meaning, range, visual effect.
 - `references/recipes.md` – scene → parameter recipes with reasoning.
 - `examples/hero-webgl.html`, `examples/navbar-dom.html`, `examples/drag.html`, `examples/auto-tune.html` – runnable examples (`drag.html` shows every animation).
+- `examples/apple-scenes.html` – the three Apple looks (Regular / Clear / Crystal) side by side.

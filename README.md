@@ -104,7 +104,7 @@ For every pixel inside a glass shape:
 
 ## Use it on your site
 
-The same renderer ships as a drop‑in library: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, ~84 KB, no dependencies).
+The same renderer ships as a drop‑in library: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, 98.6 KB, no dependencies).
 
 **Glass on an image / video / canvas / gradient (WebGL engine, every modern browser):**
 
@@ -148,7 +148,11 @@ lg.tabbar('.tabbar', { onChange: (i) => show(i) });            // press & slide 
 
 ```js
 LiquidGlass.recommend({ surface: 'photo', brightness: 0.3, busyness: 0.7, role: 'navbar', size: { w: 390, h: 62 } });
-// → { params: { frost: 6, disp: 0.1, bezel: 24, thickness: 28, rimI: 0.62, ... }, tone: 'dark', material: 'regular' }
+// → {
+//   params: { bezel: 29.45, thickness: 44, frost: 1, disp: 0.18, dispN: 10, rimI: 0.88,
+//             glareI: 0.65, shadowA: 0.27, veil: 0.05, sat: 1.2 },
+//   tone: 'dark', role: 'navbar', material: 'clear',
+// }
 ```
 
 Glass elements get `data-lg-tone="light|dark"` and the CSS variables `--lg-fg` / `--lg-fg-2`, so text inside can
@@ -193,8 +197,10 @@ No build step for the demo. Other scripts (`npm install` first):
 | Command | What it does |
 |---|---|
 | `npm run build` | Rebuilds `dist/liquid-glass.js` and the skill copy from `src/` + the demo's shaders |
-| `npm run record` | Records `docs/media/demo.mp4` and the GIFs with headless Chrome (deterministic, frame by frame) |
+| `npm run record` | Records `docs/media/demo.mp4` and the 30 fps WebP clips with headless Chrome (deterministic, frame by frame) |
 | `npm run assets` | Regenerates screenshots and the example photo |
+| `npm run check` | Verifies the repo: JS syntax, `dist/` byte-identical to `src/` + shaders, the version strings agree, every README link resolves |
+| `npm run smoke` | Opens the demo and all five skill examples in headless Chrome under the production headers, fails on page errors, a missing canvas or WebGL2; screenshots land in `_maintenance/smoke/` |
 
 URL options: `?lang=en|zh` · `?timer` (setTimeout loop for throttled windows) · `?record` (frame‑stepped recording mode).
 
@@ -211,13 +217,21 @@ Requires WebGL2. Shortcuts in the demo: <kbd>Space</kbd> compare · <kbd>P</kbd>
 ## Project structure
 
 ```
-index.html, style.css, js/        the demo (shaders, scenes, physics, panel, i18n)
-src/liquid-glass.src.js           library source
-dist/liquid-glass.js              built library
-skills/liquid-glass/              AI skill: SKILL.md, references, examples, library copy
-tools/                            build, recording and asset scripts
-docs/media/                       video, GIFs, screenshots
+index.html, style.css, js/        the demo — js/shaders.js (GLSL), js/app.js, js/content.js, js/panel.js, js/i18n.js
+src/liquid-glass.src.js           library source (shaders are injected at build time)
+dist/liquid-glass.js              built library, UMD, 98.6 KB
+skills/liquid-glass/              AI skill: SKILL.md, references/, examples/, assets/liquid-glass.js
+tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs
+docs/media/                       demo.mp4, WebP clips, screenshots
+CHANGELOG.md                      release history
+package.json                      npm scripts (build, serve, check, smoke, record, assets, site, deploy)
 ```
+
+## Version history
+
+Current release **1.2.0** — the three Apple looks (Regular / Clear / Crystal), smoother motion, and 30 fps WebP clips
+in the docs. See [CHANGELOG.md](CHANGELOG.md) for every release (1.2.0, 1.1.0 — the built-in animation layer — and
+1.0.0). The running build reports itself in `LiquidGlass.version`.
 
 ## References
 

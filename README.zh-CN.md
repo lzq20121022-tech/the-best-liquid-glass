@@ -94,7 +94,7 @@
 
 ## 用在你的网站上
 
-同一套渲染器打包成了即插即用的库：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，约 84 KB，无依赖）。
+同一套渲染器打包成了即插即用的库：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，98.6 KB，无依赖）。
 
 **玻璃在图片 / 视频 / canvas / 渐变之上（WebGL 引擎，所有现代浏览器）：**
 
@@ -136,7 +136,11 @@ lg.tabbar('.tabbar', { onChange: (i) => show(i) });            // 按住滑动 �
 
 ```js
 LiquidGlass.recommend({ surface: 'photo', brightness: 0.3, busyness: 0.7, role: 'navbar', size: { w: 390, h: 62 } });
-// → { params: { frost: 6, disp: 0.1, bezel: 24, thickness: 28, rimI: 0.62, ... }, tone: 'dark', material: 'regular' }
+// → {
+//   params: { bezel: 29.45, thickness: 44, frost: 1, disp: 0.18, dispN: 10, rimI: 0.88,
+//             glareI: 0.65, shadowA: 0.27, veil: 0.05, sat: 1.2 },
+//   tone: 'dark', role: 'navbar', material: 'clear',
+// }
 ```
 
 玻璃元素会获得 `data-lg-tone="light|dark"` 以及 CSS 变量 `--lg-fg` / `--lg-fg-2`，里面的文字写 `color: var(--lg-fg)` 就能跟随背景自动变色。可运行示例：
@@ -175,8 +179,10 @@ python -m http.server 5178        # 或任意静态服务器
 | 命令 | 作用 |
 |---|---|
 | `npm run build` | 由 `src/` 与演示页着色器重新构建 `dist/liquid-glass.js` 和 Skill 中的副本 |
-| `npm run record` | 用无头 Chrome 逐帧确定性录制 `docs/media/demo.mp4` 与 GIF |
+| `npm run record` | 用无头 Chrome 逐帧确定性录制 `docs/media/demo.mp4` 与 30 fps 的 WebP 动画 |
 | `npm run assets` | 重新生成截图和示例照片 |
+| `npm run check` | 仓库自检：JS 语法、`dist/` 与 `src/` + 着色器逐字节一致、版本号一致、README 里每条相对链接都能解析 |
+| `npm run smoke` | 用无头 Chrome 在生产响应头下打开演示页和全部五个 Skill 示例，遇到页面报错、缺少画布或缺少 WebGL2 即失败；截图写入 `_maintenance/smoke/` |
 
 URL 参数：`?lang=en|zh` · `?timer`（窗口被节流时用 setTimeout 驱动）· `?record`（逐帧录制模式）。
 
@@ -193,13 +199,20 @@ URL 参数：`?lang=en|zh` · `?timer`（窗口被节流时用 setTimeout 驱动
 ## 目录结构
 
 ```
-index.html, style.css, js/        演示页（着色器、场景、物理、面板、多语言）
-src/liquid-glass.src.js           库源码
-dist/liquid-glass.js              构建后的库
-skills/liquid-glass/              AI Skill：SKILL.md、参考文档、示例、库副本
-tools/                            构建、录制与素材脚本
-docs/media/                       视频、GIF、截图
+index.html, style.css, js/        演示页 —— js/shaders.js（GLSL）、js/app.js、js/content.js、js/panel.js、js/i18n.js
+src/liquid-glass.src.js           库源码（着色器在构建时注入）
+dist/liquid-glass.js              构建后的库，UMD，98.6 KB
+skills/liquid-glass/              AI Skill：SKILL.md、references/、examples/、assets/liquid-glass.js
+tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs
+docs/media/                       demo.mp4、WebP 动图、截图
+CHANGELOG.md                      版本历史
+package.json                      npm 脚本（build、serve、check、smoke、record、assets、site、deploy）
 ```
+
+## 版本记录
+
+当前版本 **1.2.0** —— 三种苹果观感（Regular / Clear / Crystal）、更顺滑的动效，文档动图改为 30 fps WebP。
+完整历史见 [CHANGELOG.md](CHANGELOG.md)（1.2.0、1.1.0 内置动画层、1.0.0 首版）。运行时版本可读 `LiquidGlass.version`。
 
 ## 参考资料
 
