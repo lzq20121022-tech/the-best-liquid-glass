@@ -95,7 +95,7 @@ Para cada píxel dentro de una forma de vidrio:
 
 ## Úsalo en tu web
 
-El mismo motor se distribuye como biblioteca lista para usar: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, 98.6 KB, sin dependencias).
+El mismo motor se distribuye como biblioteca lista para usar: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, sin dependencias).
 
 **Vidrio sobre imagen / vídeo / canvas / degradado (motor WebGL, todos los navegadores modernos):**
 
@@ -175,7 +175,7 @@ python -m http.server 5178        # o cualquier servidor estático
 # abre http://localhost:5178
 ```
 
-La demo no necesita compilación. Otros scripts (primero `npm install`):
+La demo no necesita compilación. Otros scripts (primero `npm ci`):
 
 | Comando | Qué hace |
 |---|---|
@@ -183,7 +183,8 @@ La demo no necesita compilación. Otros scripts (primero `npm install`):
 | `npm run record` | Graba `docs/media/demo.mp4` y los clips WebP a 30 fps con Chrome sin cabeza (determinista, fotograma a fotograma) |
 | `npm run assets` | Regenera las capturas y la foto de ejemplo |
 | `npm run check` | Comprueba el repositorio: sintaxis JS, `dist/` idéntico byte a byte a `src/` + shaders, versiones coherentes y todos los enlaces relativos de los README resueltos |
-| `npm run smoke` | Abre la demo y los cinco ejemplos de la skill en Chrome sin cabeza con las cabeceras de producción; falla ante errores de página, un canvas ausente o la falta de WebGL2; las capturas quedan en `_maintenance/smoke/` |
+| `npm run smoke` | Genera `.site` y prueba la recuperación de WebGL, el teclado, los gestos táctiles y los cinco ejemplos con las cabeceras de producción. Se puede elegir el navegador con `CHROME_PATH`. Las capturas se guardan en `_maintenance/smoke/`. |
+| `npm test` | Ejecuta las comprobaciones del repositorio y las pruebas de navegador. |
 
 Opciones de URL: `?lang=en|zh` · `?timer` (bucle con setTimeout para ventanas limitadas) · `?record` (modo de grabación fotograma a fotograma).
 
@@ -202,9 +203,9 @@ Requiere WebGL2. Atajos en la demo: <kbd>Space</kbd> comparar · <kbd>P</kbd> pa
 ```
 index.html, style.css, js/        la demo — js/shaders.js (GLSL), js/app.js, js/content.js, js/panel.js, js/i18n.js
 src/liquid-glass.src.js           código fuente de la biblioteca (los shaders se inyectan al compilar)
-dist/liquid-glass.js              biblioteca compilada, UMD, 98.6 KB
+dist/liquid-glass.js              biblioteca compilada, UMD
 skills/liquid-glass/              skill de IA: SKILL.md, references/, examples/, assets/liquid-glass.js
-tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs
+tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs, browser-checks.mjs
 docs/media/                       demo.mp4, clips WebP, capturas
 CHANGELOG.md                      historial de versiones
 package.json                      scripts de npm (build, serve, check, smoke, record, assets, site, deploy)
@@ -212,7 +213,7 @@ package.json                      scripts de npm (build, serve, check, smoke, re
 
 ## Historial de versiones
 
-Versión actual **1.2.0**: los tres aspectos de Apple (Regular / Clear / Crystal), movimiento más fluido y clips en WebP a 30 fps en la documentación. Todo el historial en [CHANGELOG.md](CHANGELOG.md) (1.2.0, 1.1.0 con la capa de animación y 1.0.0 inicial). La versión en ejecución se lee en `LiquidGlass.version`.
+La versión **1.2.1** evita renderizados redundantes, corrige los fondos de color y la eliminación de barras de pestañas e incorpora navegación por teclado. Consulta el [historial](CHANGELOG.md) o lee `LiquidGlass.version` en tiempo de ejecución.
 
 ## Referencias
 

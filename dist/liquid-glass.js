@@ -88,6 +88,7 @@
     interactive: true, // press = energize + glow
     maxDpr: 2,
   };
+  const REDUCED = { frost: 24, veil: 0.6, disp: 0, refr: 0.3 };
   const PRESETS = {
     default: {},                                   // clear + prism (the look most people mean by Liquid Glass)
     regular: { frost: 9, veil: 0.32, sat: 1.45, disp: 0.04, dispN: 5, refr: 0.9, contact: 1.5, shadowA: 0.12 },   // Apple HIG Regular: blur + luminosity
@@ -204,19 +205,34 @@
     return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
   function setTone(el, tone) {
-    if (el.dataset.lgTone === tone) return;
+    if (el.dataset.lgTone === tone && el.style.getPropertyValue('--lg-fg')) return;
     el.dataset.lgTone = tone;
     el.style.setProperty('--lg-fg', tone === 'light' ? '#0b0b0f' : '#ffffff');
     el.style.setProperty('--lg-fg-2', tone === 'light' ? 'rgba(11,11,15,.6)' : 'rgba(255,255,255,.7)');
     el.style.setProperty('--lg-pill', tone === 'light' ? 'rgba(0,0,0,.075)' : 'rgba(255,255,255,.16)');
   }
-  /* remove()/destroy() must hand the element back exactly as it was: the tone attribute and the
-     --lg-* variables would otherwise stay behind and keep recolouring the page's own text. */
-  function clearTone(el) {
-    delete el.dataset.lgTone;
-    el.style.removeProperty('--lg-fg');
-    el.style.removeProperty('--lg-fg-2');
-    el.style.removeProperty('--lg-pill');
+  // Reading a shorthand like style.background loses a lone background-color. Save the
+  // declared longhands and their priorities, leaving unrelated changes by the app alone.
+  function saveStyles(el, names) {
+    const s = el.style;
+    const saved = Array.from(s).filter((k) => names.some((n) => k === n ||
+      ((n === 'background' || n === 'transition') && k.startsWith(n + '-') && k !== 'background-blend-mode')))
+      .map((k) => [k, s.getPropertyValue(k), s.getPropertyPriority(k)]);
+    return () => {
+      for (const name of names) s.removeProperty(name);
+      for (const [k, v, priority] of saved) s.setProperty(k, v, priority);
+    };
+  }
+  function mountGlass(el) {
+    const restore = saveStyles(el, ['background', 'backdrop-filter', '-webkit-backdrop-filter', 'box-shadow', '--lg-fg', '--lg-fg-2', '--lg-pill']);
+    const tone = el.getAttribute('data-lg-tone'), glass = el.classList.contains('lg-glass');
+    el.classList.add('lg-glass');
+    return () => {
+      restore();
+      el.classList.toggle('lg-glass', glass);
+      if (tone === null) delete el.dataset.lgTone;
+      else el.dataset.lgTone = tone;
+    };
   }
 
   /* ================================================================== *
@@ -284,7 +300,8 @@
       this.pressScale = o.pressScale == null ? (o.draggable ? 0.06 : 0.05) : o.pressScale;
       const d = o.draggable;
       this.drag = d ? Object.assign({ bounds: 'container', inertia: true, snapBack: false, axis: null, snap: null }, d === true ? {} : d) : null;
-      this.saved = { translate: el.style.translate, scale: el.style.scale, touchAction: el.style.touchAction, cursor: el.style.cursor, userSelect: el.style.userSelect, webkitUserSelect: el.style.webkitUserSelect };
+      this.saved = { translate: el.style.translate, scale: el.style.scale };
+      this.restore = saveStyles(el, ['translate', 'scale', ...(this.drag ? ['touch-action', 'cursor', 'user-select', '-webkit-user-select'] : [])]);
       if (this.drag) { el.style.touchAction = 'none'; el.style.cursor = 'grab'; el.style.userSelect = 'none'; el.style.webkitUserSelect = 'none'; }
       this.pid = null;
       this._down = (e) => this.down(e);
@@ -297,9 +314,10 @@
       this.last = '';
     }
     down(e) {
-      if (e.button) return;
+      if (e.button || this.pid !== null) return;
       this.pid = e.pointerId;
       this.press.t = 1;
+      if (this.host.wake) this.host.wake();
       this.pull0 = { x: e.clientX, y: e.clientY };
       if (this.host.glow) this.host.glow(e, true);
       if (!this.drag) { if (this.o.pull !== false) { retune(this.ox, 0.24, 0.5); retune(this.oy, 0.24, 0.5); } return; }
@@ -315,6 +333,7 @@
     }
     move(e) {
       if (e.pointerId !== this.pid) return;
+      if (this.host.wake) this.host.wake();
       if (this.host.glow) this.host.glow(e);
       if (!this.dragging) {
         if (!this.drag && this.o.pull !== false && this.pull0) {
@@ -335,6 +354,7 @@
     }
     up(e) {
       if (e.pointerId !== this.pid) return;
+      if (this.host.wake) this.host.wake();
       this.pid = null;
       this.press.t = 0;
       if (this.host.glow) this.host.glow(e, false);
@@ -344,7 +364,7 @@
       const s = this.samples, a = s[0], b = s[s.length - 1];
       const dts = Math.max(0.016, (b.t - a.t) / 1000);
       let vx = (b.x - a.x) / dts, vy = (b.y - a.y) / dts;
-      if (performance.now() - b.t > 80) vx = vy = 0;
+      if (e.type === 'pointercancel' || performance.now() - b.t > 80) vx = vy = 0;
       if (this.drag.axis === 'x') vy = 0;
       if (this.drag.axis === 'y') vx = 0;
       let tx = this.ox.t, ty = this.oy.t;
@@ -353,12 +373,23 @@
         if (this.drag.inertia) { tx += vx * 0.16; ty += vy * 0.16; }
         if (this.lim) { tx = clamp(tx, this.lim.minX, this.lim.maxX); ty = clamp(ty, this.lim.minY, this.lim.maxY); }
         const sn = this.drag.snap;
-        if (typeof sn === 'function') { const p = sn({ x: tx, y: ty, vx, vy }); if (p) { tx = p.x; ty = p.y; } }
-        else if (Array.isArray(sn) && sn.length) {
-          let best = sn[0], bd = Infinity;
-          for (const p of sn) { const dd = Math.hypot(p.x - tx, p.y - ty); if (dd < bd) { bd = dd; best = p; } }
-          tx = best.x; ty = best.y;
+        if (typeof sn === 'function') {
+          const p = sn({ x: tx, y: ty, vx, vy });
+          if (p && Number.isFinite(p.x)) tx = p.x;
+          if (p && Number.isFinite(p.y)) ty = p.y;
         }
+        else if (Array.isArray(sn) && sn.length) {
+          let best, bd = Infinity;
+          for (const p of sn) {
+            if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+            const dd = Math.hypot(p.x - tx, p.y - ty);
+            if (dd < bd) { bd = dd; best = p; }
+          }
+          if (best) { tx = best.x; ty = best.y; }
+        }
+        if (this.drag.axis === 'x') ty = this.start.oy;
+        if (this.drag.axis === 'y') tx = this.start.ox;
+        if (this.lim) { tx = clamp(tx, this.lim.minX, this.lim.maxX); ty = clamp(ty, this.lim.minY, this.lim.maxY); }
       }
       retune(this.ox, 0.5, 0.68); retune(this.oy, 0.5, 0.68);
       this.ox.t = tx; this.oy.t = ty;
@@ -377,8 +408,14 @@
       return v < lo ? lo - f(lo - v) : v > hi ? hi + f(v - hi) : v;
     }
     moveTo(x, y, animate = true) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       this.ox.t = x; this.oy.t = y;
-      if (!animate) { this.ox.v = x; this.oy.v = y; this.ox.vel = 0; this.oy.vel = 0; }
+      if (this.host.wake) this.host.wake();
+      if (!animate) {
+        this.ox.v = x; this.oy.v = y; this.ox.vel = this.oy.vel = 0;
+        // The DOM loop skips settled springs. Write a snapped position immediately.
+        this.step(0, !this.host.glow);
+      }
     }
     get busy() {
       return this.dragging || Math.abs(this.ox.vel) + Math.abs(this.oy.vel) > 0.5 ||
@@ -409,7 +446,7 @@
       this.el.removeEventListener('pointermove', this._move);
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._up);
-      Object.assign(this.el.style, this.saved);
+      this.restore();
     }
   }
 
@@ -419,11 +456,11 @@
       this.bar = bar; this.o = o || {}; this.engine = engine;
       const sel = this.o.items;
       this.items = sel ? (typeof sel === 'string' ? Array.from(bar.querySelectorAll(sel)) : Array.from(sel)) : Array.from(bar.children);
-      this.sel = clamp(this.o.selected || 0, 0, Math.max(0, this.items.length - 1));
+      this.sel = clamp(Math.trunc(Number(this.o.selected) || 0), 0, Math.max(0, this.items.length - 1));
       this.x = new Spring(0, 0.3, 0.72);
       this.lift = new Spring(0, 0.32, 0.6);
       this.jelly = new Jelly(1.1);
-      this.saved = { position: bar.style.position, isolation: bar.style.isolation, touchAction: bar.style.touchAction };
+      this.restore = saveStyles(bar, ['position', 'isolation', 'touch-action']);
       if (getComputedStyle(bar).position === 'static') bar.style.position = 'relative';
       bar.style.isolation = 'isolate';
       bar.style.touchAction = 'none';
@@ -432,20 +469,65 @@
       pill.setAttribute('aria-hidden', 'true');
       pill.style.cssText = 'position:absolute;left:0;top:0;z-index:-1;pointer-events:none;border-radius:999px;background:var(--lg-pill,rgba(127,127,127,.16));';
       bar.prepend(pill);
-      this.savedItems = this.items.map((it) => it.style.transition);
-      this.items.forEach((it, i) => {
-        it.classList.toggle('lg-selected', i === this.sel);
+      this.savedItems = this.items.map((it) => {
+        const attr = it.getAttribute('role') === 'tab' ? 'aria-selected' : it.matches('button,[role="button"]') ? 'aria-pressed' : null;
+        return { attr, value: attr && it.getAttribute(attr), selected: it.classList.contains('lg-selected'),
+          scale: it.style.scale, restore: saveStyles(it, ['transition', 'scale']) };
+      });
+      this.syncSelection();
+      this.items.forEach((it) => {
         it.style.transition = (it.style.transition ? it.style.transition + ',' : '') + 'scale .35s cubic-bezier(.34,1.56,.64,1)';
       });
       this.pid = null;
       this._down = (e) => this.down(e);
       this._move = (e) => this.move(e);
       this._up = (e) => this.up(e);
+      this._click = (e) => {
+        // Native keyboard activation and assistive technology send a click without pointerdown.
+        if (e.detail !== 0) return;
+        const i = this.items.findIndex((it) => it.contains(e.target));
+        if (this.enabled(i)) this.select(i);
+      };
+      this._key = (e) => {
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const i = this.items.findIndex((it) => it === e.target);
+        if (i < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        const rtl = getComputedStyle(bar).direction === 'rtl';
+        const step = e.key === 'Home' ? 1 : e.key === 'End' ? -1 : (e.key === 'ArrowRight') !== rtl ? 1 : -1;
+        const from = e.key === 'Home' ? -1 : e.key === 'End' ? 0 : i;
+        for (let n = 1; n <= this.items.length; n++) {
+          const next = (from + n * step + this.items.length) % this.items.length;
+          if (!this.enabled(next)) continue;
+          e.preventDefault();
+          this.items[next].focus();
+          this.select(next);
+          break;
+        }
+      };
+      bar.addEventListener('click', this._click);
+      bar.addEventListener('keydown', this._key);
       bar.addEventListener('pointerdown', this._down);
       bar.addEventListener('pointermove', this._move);
       window.addEventListener('pointerup', this._up);
       window.addEventListener('pointercancel', this._up);
       this.inited = false;
+      this.dirty = true;
+      if (engine.kind !== 'webgl') {
+        this.ro = new ResizeObserver(() => { this.dirty = true; engine.wake(); });
+        this.ro.observe(bar);
+        this.items.forEach((it) => this.ro.observe(it));
+        engine.wake();
+      }
+    }
+    enabled(i) {
+      return this.items[i] && !this.items[i].matches(':disabled,[aria-disabled="true"]');
+    }
+    syncSelection() {
+      this.items.forEach((it, i) => {
+        it.classList.toggle('lg-selected', i === this.sel);
+        const attr = this.savedItems[i].attr;
+        if (attr) it.setAttribute(attr, String(i === this.sel));
+      });
     }
     geo() {
       const br = this.bar.getBoundingClientRect();
@@ -459,8 +541,11 @@
       return bi;
     }
     down(e) {
-      if (e.button) return;
+      if (e.button || this.pid !== null || !this.items.length) return;
+      const hit = this.items.findIndex((it) => it.contains(e.target));
+      if (hit >= 0 && !this.enabled(hit)) return;
       this.pid = e.pointerId;
+      if (this.engine.wake) this.engine.wake();
       try { this.bar.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ }
       const br = this.bar.getBoundingClientRect();
       this.lift.t = 1;
@@ -476,30 +561,36 @@
     up(e) {
       if (e.pointerId !== this.pid) return;
       this.pid = null;
-      this.select(this.nearest(this.x.t));
       this.lift.t = 0;
       if (this.engine.glow) this.engine.glow(e, false, 1);
+      const i = this.nearest(this.x.t);
+      this.select(e.type === 'pointercancel' || !this.enabled(i) ? this.sel : i);
     }
     clampX(x) {
       const { cs, br } = this.geo();
       if (!cs.length) return x;
-      return clamp(x, cs[0].cx - 8, Math.min(br.width, cs[cs.length - 1].cx + 8));
+      const a = cs[0].cx, b = cs[cs.length - 1].cx;
+      return clamp(x, Math.min(a, b) - 8, Math.min(br.width, Math.max(a, b) + 8));
     }
     select(i, animate = true) {
-      i = clamp(i, 0, this.items.length - 1);
+      if (this.destroyed || !this.items.length || !Number.isFinite(Number(i))) return;
+      i = clamp(Math.trunc(i), 0, this.items.length - 1);
+      this.dirty = true;
+      if (this.engine.wake) this.engine.wake();
       const { cs } = this.geo();
       if (cs[i]) this.x.t = cs[i].cx;
       if (!animate) { this.x.v = this.x.t; this.x.vel = 0; }
       if (i !== this.sel) {
         this.sel = i;
-        this.items.forEach((it, k) => it.classList.toggle('lg-selected', k === i));
+        this.syncSelection();
         if (this.o.onChange) this.o.onChange(i);
         emit(this.bar, 'lg:change', { index: i });
       }
     }
     /** advances springs, positions the resting pill; returns droplet geometry relative to the bar (CSS px) */
     step(dt) {
-      if (!this.inited) { this.inited = true; this.select(this.sel, false); }
+      if (!this.inited) { this.inited = true; if (this.pid === null) this.select(this.sel, false); }
+      this.dirty = false;
       if (this.pid === null && this.lift.t === 0) { const g = this.geo(); if (g.cs[this.sel]) this.x.t = g.cs[this.sel].cx; }
       this.x.step(dt); this.lift.step(dt);
       this.jelly.update(this.x.vel, 0, dt);
@@ -514,29 +605,89 @@
       this.pill.style.translate = (this.x.v - pw / 2) + 'px ' + (br.height - ph) / 2 + 'px';
       this.pill.style.opacity = pa.toFixed(3);
       const under = this.nearest(this.x.v);
-      this.items.forEach((it, k) => { const s = lift > 0.3 && k === under ? '1.12' : ''; if (it.style.scale !== s) it.style.scale = s; });
+      this.items.forEach((it, k) => { const s = lift > 0.3 && k === under ? '1.12' : this.savedItems[k].scale; if (it.style.scale !== s) it.style.scale = s; });
       return { br, x: this.x.v, y: br.height / 2, w, h, lift, jelly: this.jelly.get() };
     }
-    get busy() { return this.pid !== null || Math.abs(this.x.vel) > 0.5 || Math.abs(this.x.t - this.x.v) > 0.05 || Math.abs(this.lift.v) > 0.002 || Math.abs(this.lift.vel) > 0.01 || !this.inited; }
+    get busy() { return this.dirty || this.pid !== null || Math.abs(this.x.vel) > 0.5 || Math.abs(this.x.t - this.x.v) > 0.05 || Math.abs(this.lift.v) > 0.002 || Math.abs(this.lift.vel) > 0.01; }
     destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      if (this.ro) this.ro.disconnect();
+      this.bar.removeEventListener('click', this._click);
+      this.bar.removeEventListener('keydown', this._key);
       this.bar.removeEventListener('pointerdown', this._down);
       this.bar.removeEventListener('pointermove', this._move);
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._up);
       this.pill.remove();
       this.items.forEach((it, i) => {
-        it.classList.remove('lg-selected');
-        it.style.scale = '';
-        if (this.savedItems) it.style.transition = this.savedItems[i];
+        const saved = this.savedItems[i];
+        it.classList.toggle('lg-selected', saved.selected);
+        saved.restore();
+        if (saved.attr && saved.value === null) it.removeAttribute(saved.attr);
+        else if (saved.attr) it.setAttribute(saved.attr, saved.value);
       });
-      Object.assign(this.bar.style, this.saved);
+      this.restore();
+      this.engine.tabbars = this.engine.tabbars.filter((t) => t !== this);
+      if (this.drop) { this.engine.remove(this.drop); this.drop.remove(); }
+      if (this.pid !== null && this.engine.glow1) this.engine.glow1.a.t = 0;
     }
+  }
+
+  function attachTabBar(engine, target, o) {
+    const bar = $(target);
+    if (!bar || engine._destroyed) return null;
+    const prev = engine.tabbars.find((t) => t.bar === bar);
+    if (prev) prev.destroy();
+    if (!engine.item(bar)) engine.add(bar, Object.assign({ role: 'tabbar', interactive: false }, o && o.glass));
+    const it = engine.item(bar);
+    if (it.motion) { it.motion.destroy(); it.motion = null; }
+    const tb = new TabBar(bar, o, engine);
+    tb.item = it;
+    engine.tabbars.push(tb);
+    return tb;
+  }
+
+  function removeGlass(engine, target) {
+    const els = new Set($$(target));
+    engine.tabbars.forEach((tb) => { if (els.has(tb.bar)) tb.destroy(); });
+    engine.items = engine.items.filter((it) => {
+      if (!els.has(it.el)) return true;
+      if (it.motion) {
+        if (it.motion.pid !== null && engine.glow0) engine.glow0.a.t = 0;
+        it.motion.destroy();
+      }
+      if (it.id) {
+        clearTimeout(it.timer);
+        engine._ro.unobserve(it.el);
+        if (it.filter) it.filter.remove();
+        if (svgHost && !svgHost.firstChild.childElementCount) svgHost.remove();
+      }
+      it.restore();
+      return false;
+    });
   }
 
   /* ================================================================== *
    * WebGL engine
    * ================================================================== */
   const MAXS = 10;
+  // Resolve once, before touching the page. Numeric hex colours and rgb()/hsl()
+  // cannot be passed to querySelector. A real media element named #abc still wins.
+  function backgroundSource(bg) {
+    if (typeof bg !== 'string') return bg;
+    const s = bg.trim();
+    if (/^(https?:|data:|blob:|\/|\.\/|\.\.\/)/i.test(s) || /\.(png|jpe?g|webp|gif|avif|svg)([?#]|$)/i.test(s)) return s;
+    if (CSS.supports('color', s)) {
+      const el = s.startsWith('#') && document.getElementById(s.slice(1));
+      if (el && el.matches('img,video,canvas')) return el;
+      return { colors: [s] };
+    }
+    const el = $(s);
+    if (!el) throw new Error('background selector matched nothing: ' + s);
+    return el;
+  }
+
   class GLEngine {
     constructor(opts) {
       this.kind = 'webgl';
@@ -552,15 +703,17 @@
       this.glow1 = { x: 0, y: 0, a: new Spring(0, 0.22, 1) };
       this.tabbars = [];
 
-      const bgEl = opts.background instanceof Element ? opts.background : (typeof opts.background === 'string' && !/^(https?:|data:|blob:|\/|\.\/|\.\.\/)/.test(opts.background) && !/\.(png|jpe?g|webp|gif|avif|svg)(\?|$)/i.test(opts.background) ? $(opts.background) : null);
+      const background = backgroundSource(opts.background);
+      const bgEl = background instanceof Element ? background : null;
+      if (bgEl && !bgEl.matches('img,video,canvas')) throw new Error('background element must be an image, video or canvas');
       this.bgEl = bgEl;
       this.container = $(opts.container) || (bgEl && bgEl.parentElement) || document.body;
-      this._savedContainer = { position: this.container.style.position, isolation: this.container.style.isolation };
+      this._restoreContainer = saveStyles(this.container, ['position', 'isolation']);
       if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
       // The canvas lives at z-index -1 inside an isolated container: above the container's own
       // background, below all of its content. The original background element is hidden (it is redrawn by the canvas).
       this.container.style.isolation = 'isolate';
-      if (bgEl && bgEl !== this.container) { this._savedBgOpacity = bgEl.style.opacity; bgEl.style.opacity = '0'; }
+      if (bgEl && bgEl !== this.container) { this._restoreBg = saveStyles(bgEl, ['opacity']); bgEl.style.opacity = '0'; }
 
       const cv = (this.canvas = document.createElement('canvas'));
       cv.className = 'lg-canvas';
@@ -568,19 +721,6 @@
       cv.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:' + (opts.zIndex == null ? -1 : opts.zIndex);
       this.container.prepend(cv);
 
-      const gl = (this.gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' }));
-      // Everything above has already mutated the page (stray canvas in the container, container
-      // position/isolation, background opacity 0). create() falls back to the DOM engine on a throw,
-      // so a failure here must undo that or the background image stays invisible for good.
-      try {
-        if (!gl) throw new Error('WebGL2 unavailable: getContext("webgl2") returned null');
-        this._init();
-      } catch (e) {
-        cv.remove();
-        Object.assign(this.container.style, this._savedContainer);
-        if (bgEl && bgEl !== this.container) bgEl.style.opacity = this._savedBgOpacity;
-        throw e;
-      }
       // A lost context must not keep running the loop against a dead GL object; wait for the
       // browser to hand a fresh one back, then rebuild programs, targets and the background texture.
       this._ctxLost = false;
@@ -589,18 +729,28 @@
         this._ctxLost = false;
         try { this._reinit(); } catch (err) { console.error('[liquid-glass] WebGL context restore failed:', err); }
       };
-      cv.addEventListener('webglcontextlost', this._onLost, false);
-      cv.addEventListener('webglcontextrestored', this._onRestored, false);
-      this.setBackground(opts.background);
-      this._ro = new ResizeObserver(() => (this._dirtySize = true));
-      this._ro.observe(this.container);
-      if (bgEl) this._ro.observe(bgEl);
-      this._io = new IntersectionObserver((e) => (this.visible = e[0].isIntersecting));
-      this._io.observe(cv);
-      this._dirtySize = true;
-      this._last = performance.now();
-      this._loop = this._loop.bind(this);
-      this._raf = requestAnimationFrame(this._loop);
+      // Invalid gradient stops, context creation and observer setup can all throw.
+      // Roll back every mutation before create() attaches the DOM fallback.
+      try {
+        this.gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
+        if (!this.gl) throw new Error('WebGL2 unavailable: getContext("webgl2") returned null');
+        this._init();
+        cv.addEventListener('webglcontextlost', this._onLost, false);
+        cv.addEventListener('webglcontextrestored', this._onRestored, false);
+        this.setBackground(background);
+        this._ro = new ResizeObserver(() => (this._dirtySize = true));
+        this._ro.observe(this.container);
+        if (bgEl) this._ro.observe(bgEl);
+        this._io = new IntersectionObserver((e) => (this.visible = e[0].isIntersecting));
+        this._io.observe(cv);
+        this._dirtySize = true;
+        this._last = performance.now();
+        this._loop = this._loop.bind(this);
+        this._raf = requestAnimationFrame(this._loop);
+      } catch (err) {
+        this.destroy();
+        throw err;
+      }
     }
 
     _init() {
@@ -637,7 +787,14 @@
       gl.bindVertexArray(gl.createVertexArray());
       this.texBg = this._tex();
       this.lv = [];
-      this.U = { g0: new Float32Array(MAXS * 4), g1: new Float32Array(MAXS * 4), g2: new Float32Array(MAXS * 4), m0: new Float32Array(MAXS * 4), m1: new Float32Array(MAXS * 4), m2: new Float32Array(MAXS * 4) };
+      const size = MAXS * 4;
+      this._packed = new Float32Array(6 * size);
+      this._previous = new Float32Array(this._packed.length);
+      this.U = {};
+      ['g0', 'g1', 'g2', 'm0', 'm1', 'm2'].forEach((key, i) => {
+        this.U[key] = this._packed.subarray(i * size, (i + 1) * size);
+      });
+      this._sceneDirty = true;
       this.spec = spectral(this.P);
     }
     /** Rebuild everything after webglcontextrestored: all GL objects died with the old context. */
@@ -674,28 +831,34 @@
     _upload(src) {
       if (this._destroyed || this._ctxLost) return;
       const gl = this.gl;
+      this._sceneDirty = true;
       gl.bindTexture(gl.TEXTURE_2D, this.texBg);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } catch (e) { console.warn('[liquid-glass] background upload failed (cross-origin image needs CORS headers):', e); }
     }
 
-    /** background: <img> | <video> | <canvas> | selector | URL | { colors: [...], angle } | CSS color string */
+    _waitForMedia(el, event, ready, message) {
+      const cancel = () => {
+        el.removeEventListener(event, ok);
+        el.removeEventListener('error', fail);
+        this._cancelMedia = null;
+      };
+      const ok = () => { cancel(); ready(); };
+      const fail = () => { cancel(); console.warn('[liquid-glass] ' + message + (el.currentSrc || el.src)); };
+      this._cancelMedia = cancel;
+      el.addEventListener(event, ok);
+      el.addEventListener('error', fail);
+    }
     setBackground(bg) {
-      if (typeof bg === 'string' && (/^(https?:|data:|blob:|\/|\.\/|\.\.\/)/.test(bg) || /\.(png|jpe?g|webp|gif|avif|svg)(\?|$)/i.test(bg))) {
+      if (this._destroyed) return;
+      if (this._cancelMedia) this._cancelMedia();
+      if (typeof bg === 'string') {
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => this._setMedia(img, img.naturalWidth, img.naturalHeight, false);
-        img.onerror = () => console.warn('[liquid-glass] background image failed to load: ' + bg);
+        this._waitForMedia(img, 'load', () => this._setMedia(img, img.naturalWidth, img.naturalHeight, false), 'background image failed to load: ');
         img.src = bg;
         return;
-      }
-      if (typeof bg === 'string' && /^(#[0-9a-f]{3,8}$|rgb|hsl)/i.test(bg)) bg = { colors: [bg, bg] };
-      if (typeof bg === 'string') {
-        const sel = bg;
-        bg = $(sel);
-        // A selector that matches nothing used to leave the placeholder grey with no explanation.
-        if (!bg) { console.warn('[liquid-glass] background selector matched nothing: ' + sel); return; }
       }
       if (!bg) return;
       if (bg.colors) {
@@ -710,16 +873,12 @@
       }
       if (bg instanceof HTMLImageElement) {
         const go = () => this._setMedia(bg, bg.naturalWidth, bg.naturalHeight, false);
-        const fail = () => console.warn('[liquid-glass] background <img> is not loaded (cross-origin images need crossorigin="anonymous" + CORS headers): ' + (bg.currentSrc || bg.src));
-        if (bg.complete) { if (bg.naturalWidth) go(); else fail(); }
-        else { bg.addEventListener('load', go, { once: true }); bg.addEventListener('error', fail, { once: true }); }
+        if (bg.complete && bg.naturalWidth) go();
+        else this._waitForMedia(bg, 'load', go, 'background <img> failed to load (check CORS): ');
       } else if (bg instanceof HTMLVideoElement) {
         const go = () => this._setMedia(bg, bg.videoWidth, bg.videoHeight, true);
         if (bg.readyState >= 2) go();
-        else {
-          bg.addEventListener('loadeddata', go, { once: true });
-          bg.addEventListener('error', () => console.warn('[liquid-glass] background <video> failed to load a frame: ' + (bg.currentSrc || bg.src)), { once: true });
-        }
+        else this._waitForMedia(bg, 'loadeddata', go, 'background <video> failed to load a frame: ');
       } else if (bg instanceof HTMLCanvasElement) {
         this._setMedia(bg, bg.width, bg.height, this.opts.liveBackground !== false);
       } else {
@@ -781,8 +940,12 @@
       const dpr = Math.min(window.devicePixelRatio || 1, this.P.maxDpr > 0 ? this.P.maxDpr : DEFAULTS.maxDpr);
       const cw = Math.max(1, Math.round(this.cssW * dpr)), ch = Math.max(1, Math.round(this.cssH * dpr));
       Object.assign(this.canvas.style, { left: left + 'px', top: top + 'px', width: this.cssW + 'px', height: this.cssH + 'px' });
+      const px = cw / this.cssW;
+      if (this.px !== px) this._sceneDirty = true;
+      this.px = px;
       if (cw === this.cw && ch === this.ch) return;
-      this.cw = cw; this.ch = ch; this.px = cw / this.cssW;
+      this._sceneDirty = true;
+      this.cw = cw; this.ch = ch;
       this.canvas.width = cw; this.canvas.height = ch;
       const free = (t) => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } };
       free(this.sceneT); free(this.A); this.lv.forEach(free);
@@ -794,6 +957,7 @@
     }
 
     add(target, o) {
+      if (this._destroyed) return [];
       const els = $$(target);
       const out = [];
       o = cleanParams(o || {}, 'add() option');
@@ -804,13 +968,12 @@
         const it = {
           el, o: Object.assign({}, o), press: new Spring(0, 0.3, 0.55), adapt: new Spring(1, 0.5, 1), light: true, seen: false,
           group: o.group != null ? o.group : this.groupSeq++,
-          saved: { background: el.style.background, backdropFilter: el.style.backdropFilter, webkitBackdropFilter: el.style.webkitBackdropFilter, boxShadow: el.style.boxShadow, position: el.style.position, zIndex: el.style.zIndex },
+          restore: mountGlass(el),
         };
         el.style.background = 'transparent';
         el.style.backdropFilter = 'none';
         el.style.webkitBackdropFilter = 'none';
         el.style.boxShadow = 'none';
-        el.classList.add('lg-glass');
         if ((this.P.interactive && it.o.interactive !== false) || it.o.draggable) {
           it.motion = new Motion(el, it.o, { glow: (e, on) => this.glow(e, on, 0), boundsEl: this.container });
         }
@@ -821,17 +984,7 @@
       this.items.sort((a, b) => a.group - b.group);
       return out;
     }
-    remove(target) {
-      const els = $$(target);
-      this.items = this.items.filter((it) => {
-        if (!els.includes(it.el)) return true;
-        Object.assign(it.el.style, it.saved);
-        it.el.classList.remove('lg-glass');
-        clearTone(it.el);
-        if (it.motion) it.motion.destroy();
-        return false;
-      });
-    }
+    remove(target) { removeGlass(this, target); }
     glow(e, on, layer) {
       const g = layer ? this.glow1 : this.glow0;
       const r = this.canvas.getBoundingClientRect();
@@ -839,21 +992,7 @@
       if (on === true) { g.a.t = 1; g.sx = g.x; g.sy = g.y; }
       else if (on === false) g.a.t = 0;
     }
-    tabbar(target, o) {
-      const bar = $(target);
-      if (!bar) return null;
-      // one controller per bar: a second tabbar() call used to stack a second pill and a second
-      // set of pointer listeners, so every slide selected twice
-      const prev = this.tabbars.filter((t) => t.bar === bar);
-      if (prev.length) { prev.forEach((t) => t.destroy()); this.tabbars = this.tabbars.filter((t) => t.bar !== bar); }
-      if (!this.items.some((i) => i.el === bar)) this.add(bar, Object.assign({ role: 'tabbar', interactive: false }, (o && o.glass) || {}));
-      const it = this.items.find((i) => i.el === bar);
-      if (it && it.motion) { it.motion.destroy(); it.motion = null; }
-      const tb = new TabBar(bar, o, this);
-      tb.item = it;
-      this.tabbars.push(tb);
-      return tb;
-    }
+    tabbar(target, o) { return attachTabBar(this, target, o); }
     item(el) { const e = $(el); return this.items.find((i) => i.el === e); }
     set(params) {
       Object.assign(this.P, cleanParams(params || {}, 'params'));
@@ -901,7 +1040,6 @@
 
     render(dt) {
       const gl = this.gl, P = this.P;
-      this._dirtySize = false;
       this._resize(); // cheap when unchanged; keeps the canvas glued to the host while scrolling
       this.time += dt;
       this.glow0.a.step(dt); this.glow1.a.step(dt);
@@ -915,7 +1053,8 @@
         if (!(this.bg.src instanceof HTMLVideoElement) || this.bg.src.readyState >= 2) this._upload(this.bg.src);
         if ((this._lumTick = (this._lumTick || 0) + 1) % 20 === 0) this._buildLum();
       }
-      this._mr = this._mediaRect();
+      const prev = this._mr, rect = this._mr = this._mediaRect();
+      if (!prev || rect.x !== prev.x || rect.y !== prev.y || rect.w !== prev.w || rect.h !== prev.h) this._sceneDirty = true;
 
       // ---- shapes from element rects ----
       const cr = this.canvas.getBoundingClientRect();
@@ -930,39 +1069,40 @@
         const o = it.o;
         let per = {};
         // adaptivity (+ auto tuning)
-        const an = this._analyze(it, x, y, w, h);
+        const forced = o.tone === 'light' || o.tone === 'dark';
+        const an = !forced || this.auto ? this._analyze(it, x, y, w, h) : null;
         if (an) {
-          if (an.brightness > 0.6) it.light = true; else if (an.brightness < 0.42) it.light = false;
-          it.adapt.t = it.light ? 1 : 0;
-          if (!it.seen) { it.adapt.v = it.adapt.t; it.seen = true; }
-          setTone(it.el, it.light ? 'light' : 'dark');
+          if (!forced) {
+            if (an.brightness > 0.6) it.light = true; else if (an.brightness < 0.42) it.light = false;
+          }
           if (this.auto && (!it.rec || (it.recTick = (it.recTick || 0) + 1) % 30 === 0)) {
             it.rec = recommend({ surface: o.surface || 'photo', brightness: an.brightness, busyness: an.busyness, role: o.role || 'auto', size: { w, h }, emphasis: o.emphasis || 'normal' }).params;
           }
         }
         if (this.auto && it.rec) per = it.rec;
-        // per-element `tone` (documented option) forces the light/dark adaptation instead of measuring it
-        if (o.tone === 'light' || o.tone === 'dark') {
-          it.light = o.tone === 'light';
+        if (an || forced) {
+          if (forced) it.light = o.tone === 'light';
           it.adapt.t = it.light ? 1 : 0;
-          it.seen = true;
-          setTone(it.el, o.tone);
+          if (!it.seen || Math.abs(it.adapt.t - it.adapt.v) < 0.0001) {
+            it.adapt.v = it.adapt.t; it.adapt.vel = 0; it.seen = true;
+          }
+          setTone(it.el, it.light ? 'light' : 'dark');
         }
-        const sc = 1;
         const rad = o.radius != null ? o.radius : parseRadius(it.el, w, h);
-        const frost = o.frost != null ? o.frost : per.frost != null ? per.frost : P.frost;
+        const frost = this.opts.reduced ? P.frost : o.frost ?? per.frost ?? P.frost;
+        const veil = this.opts.reduced ? P.veil : o.veil ?? per.veil ?? P.veil;
         const bez = o.bezel != null ? o.bezel : per.bezel != null ? per.bezel : 0;
         // thickness is a ratio of the global thickness; a global 0 (documented range starts at 0)
         // used to turn every per-element thickness into Infinity, which poisons the uniforms
         const tBase = Math.max(P.thickness, 1e-3);
         const thick = o.thickness != null ? o.thickness / tBase : per.thickness != null ? per.thickness / tBase : 1;
         shapes.push({
-          x, y, w: w * sc, h: h * sc, r: rad * sc, g: it.group, sa: jl ? jl.sa : 0, s: jl ? jl.s : 0,
+          x, y, w, h, r: rad, g: it.group, sa: jl && jl.s > 0.0001 ? jl.sa : 0, s: jl && jl.s > 0.0001 ? jl.s : 0,
           tint: o.tint ? [...hexRGB(o.tint), o.tintA == null ? 0.25 : o.tintA] : P.tintA > 0 ? [...hexRGB(P.tint), P.tintA] : [1, 1, 1, 0],
           frost, adapt: it.adapt.v, zoom: o.zoom || per.zoom || P.zoom,
-          veil: (o.veil != null ? o.veil : per.veil != null ? per.veil : P.veil) / Math.max(P.veil, 1e-3),
+          veil: veil / Math.max(P.veil, 1e-3),
           rim: o.rim != null ? o.rim : per.rimI != null ? per.rimI / Math.max(P.rimI, 1e-3) : 1,
-          bezel: bez, thick, refr: o.refr != null ? o.refr : per.refr != null ? per.refr : 1,
+          bezel: bez, thick, refr: this.opts.reduced ? 1 : o.refr ?? per.refr ?? 1,
           sh: o.shadow != null ? o.shadow : per.shadowA != null ? per.shadowA / Math.max(P.shadowA, 1e-3) : 1,
         });
       }
@@ -975,35 +1115,21 @@
         const bx = g.br.left - cr.left, by = g.br.top - cr.top;
         const adapt = tb.item ? tb.item.adapt.v : 0.5;
         top.push({ x: bx + g.x, y: by + g.y, w: g.w, h: g.h, r: g.h / 2, g: 900 + i, sa: g.jelly.sa, s: g.jelly.s, op: sstep(0, 0.3, g.lift),
-          tint: [1, 1, 1, 0], frost: 0, adapt, zoom: 1 + 0.12 * clamp(g.lift, 0, 1.2), veil: 0.3, rim: 1, bezel: 0, thick: 1, refr: 1, sh: 0.6 });
+          tint: [1, 1, 1, 0], frost: this.opts.reduced ? P.frost : 0, adapt, zoom: 1 + 0.12 * clamp(g.lift, 0, 1.2), veil: this.opts.reduced ? 1 : 0.3, rim: 1, bezel: 0, thick: 1, refr: 1, sh: 0.6 });
       });
 
-      // ---- 1. scene ----
-      let u = this.pScene.u;
-      gl.useProgram(this.pScene.p);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneT.fbo);
-      gl.viewport(0, 0, this.cw, this.ch);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBg);
-      gl.uniform1i(u.u_tex, 0);
-      gl.uniform2f(u.u_res, this.cw, this.ch);
-      gl.uniform1i(u.u_mode, 2);
-      gl.uniform4f(u.u_img, this._mr.x * k, this._mr.y * k, this._mr.w * k, this._mr.h * k);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      // ---- 2. pyramid ----
-      u = this.pDown.u;
-      gl.useProgram(this.pDown.p);
-      gl.uniform1i(u.u_src, 0);
-      for (let i = 1; i <= 6; i++) {
-        const src = i === 1 ? this.sceneT : this.lv[i - 1], dst = this.lv[i];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        gl.viewport(0, 0, dst.w, dst.h);
-        gl.bindTexture(gl.TEXTURE_2D, src.tex);
-        gl.uniform2f(u.u_texel, 1 / src.w, 1 / src.h);
-        gl.uniform2f(u.u_dst, dst.w, dst.h);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
+      // A still background and its six blur levels survive between frames in FBOs.
+      // Keep tracking element geometry (scroll, CSS transforms), but only submit
+      // draws for a changed image, changed uniforms, a glow or a lifted droplet.
+      const n = this._packShapes(shapes);
+      const transient = top.length > 0 || this.glow0.a.v > 0.0001;
+      if (!this._sceneDirty && !this._dirtySize && !transient && this._lastN === n &&
+          this._packed.every((v, i) => v === this._previous[i])) return;
+      this._lastN = -1; // retry even if a GL call throws halfway through this frame
+      if (this._sceneDirty) this._drawBackground();
+      this._sceneDirty = this._dirtySize = false;
       // ---- 3. glass → screen ----
-      u = this.pGlass.u;
+      const u = this.pGlass.u;
       gl.useProgram(this.pGlass.p);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.cw, this.ch);
@@ -1033,7 +1159,7 @@
       gl.uniform4f(u.u_glow, this.glow0.sx * k, this.glow0.sy * k, 70 * k, clamp(this.glow0.a.v, 0, 1.2) * 0.8);
       gl.uniform1i(u.u_debug, 0); gl.uniform1i(u.u_lazy, 0);
       gl.uniform1i(u.u_nf, 0); gl.uniform1i(u.u_nsp, 0);
-      this._uploadShapes(u, shapes);
+      this._uploadShapes(u, n);
       if (top.length) gl.bindFramebuffer(gl.FRAMEBUFFER, this.A.fbo);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (top.length) {
@@ -1041,12 +1167,43 @@
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.A.tex);
         gl.uniform1f(u.u_shR, P.shadowR * 0.45 * k); gl.uniform2f(u.u_shOff, 0, P.shadowY * 0.4 * k);
         gl.uniform4f(u.u_glow, this.glow1.sx * k, this.glow1.sy * k, 60 * k, clamp(this.glow1.a.v, 0, 1.2) * 0.35);
-        this._uploadShapes(u, top);
+        this._uploadShapes(u, this._packShapes(top));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      if (!transient) {
+        this._previous.set(this._packed);
+        this._lastN = n;
+      }
+    }
+    _drawBackground() {
+      const gl = this.gl, k = this.px;
+      // ---- 1. scene ----
+      let u = this.pScene.u;
+      gl.useProgram(this.pScene.p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneT.fbo);
+      gl.viewport(0, 0, this.cw, this.ch);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texBg);
+      gl.uniform1i(u.u_tex, 0);
+      gl.uniform2f(u.u_res, this.cw, this.ch);
+      gl.uniform1i(u.u_mode, 2);
+      gl.uniform4f(u.u_img, this._mr.x * k, this._mr.y * k, this._mr.w * k, this._mr.h * k);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // ---- 2. pyramid ----
+      u = this.pDown.u;
+      gl.useProgram(this.pDown.p);
+      gl.uniform1i(u.u_src, 0);
+      for (let i = 1; i <= 6; i++) {
+        const src = i === 1 ? this.sceneT : this.lv[i - 1], dst = this.lv[i];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.viewport(0, 0, dst.w, dst.h);
+        gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.uniform2f(u.u_texel, 1 / src.w, 1 / src.h);
+        gl.uniform2f(u.u_dst, dst.w, dst.h);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     }
-    _uploadShapes(u, arr) {
-      const gl = this.gl, k = this.px, U = this.U, P = this.P;
+    _packShapes(arr) {
+      const k = this.px, U = this.U, P = this.P;
       const n = Math.min(arr.length, MAXS);
       // Silent truncation used to drop the tail of the array (and with it a merge group) without a word.
       if (arr.length > MAXS && !this._warnedMax) { this._warnedMax = true; console.warn('[liquid-glass] ' + arr.length + ' glass shapes, only the first ' + MAXS + ' are drawn (MAXS); later elements stay unrendered'); }
@@ -1063,6 +1220,10 @@
         U.m1.set([s.frost * k, 0, s.adapt, s.zoom], i * 4);
         U.m2.set([s.veil, s.rim, s.bezel * k, s.thick], i * 4);
       }
+      return n;
+    }
+    _uploadShapes(u, n) {
+      const gl = this.gl, U = this.U;
       gl.uniform1i(u.u_n, n);
       gl.uniform4fv(u.u_g0, U.g0); gl.uniform4fv(u.u_g1, U.g1); gl.uniform4fv(u.u_g2, U.g2);
       gl.uniform4fv(u.u_m0, U.m0); gl.uniform4fv(u.u_m1, U.m1); gl.uniform4fv(u.u_m2, U.m2);
@@ -1074,16 +1235,15 @@
       this._raf = 0;
       this.canvas.removeEventListener('webglcontextlost', this._onLost, false);
       this.canvas.removeEventListener('webglcontextrestored', this._onRestored, false);
-      this._ro.disconnect(); this._io.disconnect();
-      this.tabbars.forEach((t) => t.destroy());
-      this.tabbars = [];
+      if (this._cancelMedia) this._cancelMedia();
+      if (this._ro) this._ro.disconnect();
+      if (this._io) this._io.disconnect();
       this.remove(this.items.map((i) => i.el));
       this.canvas.remove();
-      Object.assign(this.container.style, this._savedContainer);
-      if (this.bgEl && this._savedBgOpacity !== undefined) this.bgEl.style.opacity = this._savedBgOpacity;
-      // release the context itself: browsers cap live WebGL contexts (~16) and destroy()/create()
-      // cycles (auto-tune examples do this on every slider move) must not exhaust them
-      const ext = this.gl.getExtension('WEBGL_lose_context');
+      this._restoreContainer();
+      if (this._restoreBg) this._restoreBg();
+      // Repeated destroy()/create() cycles must not exhaust the browser's WebGL context limit.
+      const ext = this.gl && this.gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
     }
   }
@@ -1214,34 +1374,36 @@
       this.opts = opts;
       this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, cleanParams(opts.params || {}, 'params'));
       this.items = [];
-      if (!svgHost) {
-        svgHost = svgEl('svg', { width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none' });
-        document.body.appendChild(svgHost);
-        svgEl('defs', {}, svgHost);
-      }
       this._ro = new ResizeObserver((entries) => entries.forEach((e) => { const it = this.items.find((i) => i.el === e.target); if (it) this._schedule(it); }));
       this.tabbars = [];
-      this._last = performance.now();
-      this._tick = (now) => {
+      // No perpetual animation frame for a static DOM navbar. Pointer events,
+      // programmatic motion and tab layout changes wake the loop as needed.
+      this._raf = 0;
+      this.wake = () => {
+        if (this._raf || this._destroyed) return;
+        this._last = performance.now();
         this._raf = requestAnimationFrame(this._tick);
+      };
+      this._tick = (now) => {
         const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000));
         this._last = now;
         for (const it of this.items) if (it.motion && it.motion.busy) it.motion.step(dt, true);
         for (const tb of this.tabbars) if (tb.busy) this._stepTab(tb, dt);
+        const busy = this.items.some((it) => it.motion && it.motion.busy) || this.tabbars.some((tb) => tb.busy);
+        this._raf = busy ? requestAnimationFrame(this._tick) : 0;
       };
-      this._raf = requestAnimationFrame(this._tick);
     }
     _schedule(it) { clearTimeout(it.timer); it.timer = setTimeout(() => this._apply(it), 40); }
     add(target, o) {
+      if (this._destroyed) return [];
       const out = [];
       o = cleanParams(o || {}, 'add() option');
       for (const el of $$(target)) {
         // re-adding must not stack items (double Motion, and `saved` capturing the glassed style)
         if (this.items.some((i) => i.el === el)) this.remove(el);
-        const it = { el, o: Object.assign({}, o), id: 'lg-f' + ++filterSeq, saved: { backdropFilter: el.style.backdropFilter, webkitBackdropFilter: el.style.webkitBackdropFilter, background: el.style.background, boxShadow: el.style.boxShadow, transition: el.style.transition, transform: el.style.transform } };
-        el.classList.add('lg-glass');
+        const it = { el, o: Object.assign({}, o), id: 'lg-f' + ++filterSeq, restore: mountGlass(el) };
         if ((this.P.interactive && it.o.interactive !== false) || it.o.draggable) {
-          it.motion = new Motion(el, it.o, { boundsEl: el.offsetParent || el.parentElement });
+          it.motion = new Motion(el, it.o, { boundsEl: el.offsetParent || el.parentElement, wake: this.wake });
         }
         this.items.push(it);
         this._ro.observe(el);
@@ -1255,13 +1417,14 @@
       // layout size (unaffected by the press / jelly transforms, so maps are not re-baked while animating)
       const r = { width: it.el.offsetWidth || br.width, height: it.el.offsetHeight || br.height };
       const o = it.o;
-      let P = Object.assign({}, this.P);
-      if (this.opts.preset === 'auto' || o.role || o.surface) {
+      const P = Object.assign({}, this.P);
+      if (this.opts.preset === 'auto') {
         const tone0 = o.tone || pageTone(it.el);
         const rec = recommend({ surface: o.surface || 'text', brightness: tone0 === 'light' ? 0.85 : 0.15, busyness: o.busyness == null ? 0.6 : o.busyness, role: o.role || 'auto', size: { w: r.width, h: r.height }, emphasis: o.emphasis || 'normal' });
-        if (this.opts.preset === 'auto') Object.assign(P, rec.params);
+        Object.assign(P, rec.params);
       }
       for (const k in o) if (k in DEFAULTS) P[k] = o[k];
+      if (this.opts.reduced) Object.assign(P, REDUCED);
       return { P, w: r.width, h: r.height };
     }
     _apply(it) {
@@ -1286,11 +1449,16 @@
       // every parameter bakeMaps() reads must be in here, or lg.set() leaves the maps stale
       const key = [Math.round(w), Math.round(h), Math.round(r), P.ior, P.thickness, P.bezel, P.base, P.refr, P.profile, P.lightAngle, P.rimI, P.rimW, P.rimFar, P.glareI, P.glareR, P.glareConv, P.glareFar, P.cornerN, P.fresnel, P.contact, P.shadowR, P.shadowA, P.noInvert].join('|');
       if (it.key !== key) {
-        it.key = key;
         it.maps = bakeMaps(w, h, r, P);
+        it.key = key;
       }
       const m = it.maps;
       if (it.filter) it.filter.remove();
+      if (!svgHost) {
+        svgHost = svgEl('svg', { width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none' });
+        svgEl('defs', {}, svgHost);
+      }
+      if (!svgHost.isConnected) document.body.appendChild(svgHost);
       const defs = svgHost.firstChild;
       const f = (it.filter = svgEl('filter', { id: it.id, x: '0', y: '0', width: m.W, height: m.H, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, defs));
       let src = 'SourceGraphic';
@@ -1321,27 +1489,15 @@
     set(params) { Object.assign(this.P, cleanParams(params || {}, 'params')); this.items.forEach((it) => this._apply(it)); }
     item(el) { const e = $(el); return this.items.find((i) => i.el === e); }
     tabbar(target, o) {
-      const bar = $(target);
-      if (!bar) return null;
-      // one controller per bar: a second tabbar() call would stack a second pill + droplet and
-      // double every lg:change emission
-      const prev = this.tabbars.filter((t) => t.bar === bar);
-      if (prev.length) {
-        prev.forEach((t) => { t.destroy(); if (t.drop) { this.remove(t.drop); t.drop.remove(); } });
-        this.tabbars = this.tabbars.filter((t) => t.bar !== bar);
-      }
-      if (!this.items.some((i) => i.el === bar)) this.add(bar, Object.assign({ role: 'tabbar', interactive: false }, (o && o.glass) || {}));
-      const it = this.items.find((i) => i.el === bar);
-      if (it && it.motion) { it.motion.destroy(); it.motion = null; }
-      const tb = new TabBar(bar, o, this);
+      const tb = attachTabBar(this, target, o);
+      if (!tb) return null;
       // the droplet: a glass element above the items, so it magnifies the icons beneath it
       const drop = (tb.drop = document.createElement('div'));
       drop.className = 'lg-tab-drop';
       drop.setAttribute('aria-hidden', 'true');
       drop.style.cssText = 'position:absolute;left:0;top:0;z-index:2;pointer-events:none;border-radius:999px;opacity:0;';
-      bar.appendChild(drop);
+      tb.bar.appendChild(drop);
       tb.dropSize = null;
-      this.tabbars.push(tb);
       return tb;
     }
     _stepTab(tb, dt) {
@@ -1353,7 +1509,7 @@
         tb.drop.style.width = W + 'px';
         tb.drop.style.height = H + 'px';
         const ex = this.items.find((i) => i.el === tb.drop);
-        if (ex) this._apply(ex);
+        if (ex) { ex.o.radius = H / 2; this._apply(ex); }
         else this.add(tb.drop, { interactive: false, frost: 0, veil: 0.01, shadowA: 0.12, shadowR: 14, shadowY: 4, radius: H / 2, tone: tb.bar.dataset.lgTone || pageTone(tb.bar) });
       }
       const su = g.w / W, sv = g.h / H;
@@ -1363,27 +1519,12 @@
       tb.drop.style.scale = (su * st) + ' ' + (sv * sq);
       tb.drop.style.opacity = sstep(0, 0.3, g.lift).toFixed(3);
     }
-    remove(target) {
-      const els = $$(target);
-      this.items = this.items.filter((it) => {
-        if (!els.includes(it.el)) return true;
-        clearTimeout(it.timer);              // a pending _schedule() would re-glass the element after removal
-        this._ro.unobserve(it.el);
-        if (it.filter) it.filter.remove();
-        Object.assign(it.el.style, it.saved);
-        it.el.classList.remove('lg-glass');
-        clearTone(it.el);
-        if (it.motion) it.motion.destroy();
-        return false;
-      });
-    }
+    remove(target) { removeGlass(this, target); }
     destroy() {
       if (this._destroyed) return;
       this._destroyed = true;
       cancelAnimationFrame(this._raf);
       this._raf = 0;
-      this.tabbars.forEach((t) => { t.destroy(); t.drop.remove(); });
-      this.tabbars = [];
       this.remove(this.items.map((i) => i.el));
       this._ro.disconnect();
     }
@@ -1396,7 +1537,7 @@
     opts = opts || {};
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-transparency: reduce)').matches;
     if (reduce && opts.respectReducedTransparency !== false) {
-      opts = Object.assign({}, opts, { params: Object.assign({}, opts.params, { frost: 24, veil: 0.6, disp: 0, refr: 0.3 }) });
+      opts = Object.assign({}, opts, { reduced: true, params: Object.assign({}, opts.params, REDUCED) });
     }
     const wantGL = opts.engine === 'webgl' || (opts.engine !== 'dom' && opts.background != null);
     let engine;
@@ -1408,7 +1549,7 @@
       engine: engine.kind,
       add(t, o) { engine.add(t, o); return api; },
       remove(t) { engine.remove(t); return api; },
-      set(p) { engine.set(p); return api; },
+      set(p) { engine.set(opts.reduced ? Object.assign({}, p, REDUCED) : p); return api; },
       /** Animated tab bar: resting pill + liquid droplet on press & slide. Returns a controller with select(i). */
       tabbar(t, o) { return engine.tabbar(t, o); },
       /** Programmatically move a draggable element (offset from its layout position, CSS px). */
@@ -1435,7 +1576,7 @@
   };
 
   return {
-    version: '1.2.0',
+    version: '1.2.1',
     create,
     recommend,
     presets: PRESETS,

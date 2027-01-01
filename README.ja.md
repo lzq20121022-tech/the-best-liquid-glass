@@ -94,7 +94,7 @@ Apple の素材は**レンズ**です。平らな中央は透明なまま、湾�
 
 ## 自分のサイトで使う
 
-同じレンダラをそのまま使えるライブラリとして同梱しています：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD、98.6 KB、依存なし）。
+同じレンダラをそのまま使えるライブラリとして同梱しています：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD、依存なし）。
 
 **画像 / 動画 / canvas / グラデーションの上にガラス（WebGL エンジン、モダンブラウザ全部）：**
 
@@ -174,7 +174,7 @@ python -m http.server 5178        # 任意の静的サーバーで可
 # http://localhost:5178 を開く
 ```
 
-デモにビルドは不要です。その他のスクリプト（先に `npm install`）：
+デモにビルドは不要です。その他のスクリプト（先に `npm ci`）：
 
 | コマンド | 内容 |
 |---|---|
@@ -182,7 +182,8 @@ python -m http.server 5178        # 任意の静的サーバーで可
 | `npm run record` | ヘッドレス Chrome で `docs/media/demo.mp4` と 30 fps の WebP クリップをコマ送りで決定的に録画 |
 | `npm run assets` | スクリーンショットとサンプル写真を再生成 |
 | `npm run check` | リポジトリ検証：JS 構文、`dist/` が `src/` + シェーダーとバイト単位で一致、バージョン文字列の一致、README の相対リンクがすべて解決すること |
-| `npm run smoke` | ヘッドレス Chrome で本番レスポンスヘッダーのもとデモと 5 つの Skill 例を開き、ページエラー・キャンバス（canvas）の欠落・WebGL2 非対応で失敗。スクリーンショットは `_maintenance/smoke/` に保存 |
+| `npm run smoke` | `.site` をビルドし、本番用ヘッダーで WebGL の復旧、キーボード、タッチ操作、5 つのサンプルをテストします。ブラウザーは `CHROME_PATH` で指定でき、スクリーンショットは `_maintenance/smoke/` に保存されます。 |
+| `npm test` | リポジトリの検査とブラウザーテストを実行します。 |
 
 URL オプション：`?lang=en|zh` · `?timer`（スロットリングされたウィンドウ向けの setTimeout ループ）· `?record`（コマ送り録画モード）。
 
@@ -201,9 +202,9 @@ WebGL2 が必要です。デモのショートカット：<kbd>Space</kbd> 比�
 ```
 index.html, style.css, js/        デモ — js/shaders.js（GLSL）、js/app.js、js/content.js、js/panel.js、js/i18n.js
 src/liquid-glass.src.js           ライブラリのソース（シェーダーはビルド時に注入）
-dist/liquid-glass.js              ビルド済みライブラリ、UMD、98.6 KB
+dist/liquid-glass.js              ビルド済みライブラリ、UMD
 skills/liquid-glass/              AI スキル：SKILL.md、references/、examples/、assets/liquid-glass.js
-tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs
+tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs、browser-checks.mjs
 docs/media/                       demo.mp4、WebP クリップ、スクリーンショット
 CHANGELOG.md                      リリース履歴
 package.json                      npm スクリプト（build、serve、check、smoke、record、assets、site、deploy）
@@ -211,7 +212,7 @@ package.json                      npm スクリプト（build、serve、check、
 
 ## バージョン履歴
 
-現在のリリースは **1.2.0** —— 3 つの Apple の見た目（Regular / Clear / Crystal）、より滑らかなモーション、ドキュメントのクリップを 30 fps WebP に変更。全履歴は [CHANGELOG.md](CHANGELOG.md)（1.2.0、1.1.0 のアニメーション層、1.0.0 初版）。実行中のバージョンは `LiquidGlass.version` で読めます。
+**1.2.1** では不要な再描画を減らし、単色背景とタブバー削除時の不具合を修正しました。キーボードでタブを切り替えることもできます。詳細は [CHANGELOG.md](CHANGELOG.md)、実行中のバージョンは `LiquidGlass.version` で確認できます。
 
 ## 参考
 

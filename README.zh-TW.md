@@ -94,7 +94,7 @@ Apple 的材質本質上是一片**透鏡**：平坦的中心保持清澈，彎�
 
 ## 用在你的網站上
 
-同一套算繪器打包成即插即用的函式庫：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，98.6 KB，無依賴）。
+同一套算繪器打包成即插即用的函式庫：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，無依賴）。
 
 **玻璃在圖片 / 影片 / canvas / 漸層之上（WebGL 引擎，所有現代瀏覽器）：**
 
@@ -174,7 +174,7 @@ python -m http.server 5178        # 或任何靜態伺服器
 # 開啟 http://localhost:5178
 ```
 
-展示頁無需建置。其他腳本（先 `npm install`）：
+展示頁無需建置。其他腳本（先 `npm ci`）：
 
 | 指令 | 作用 |
 |---|---|
@@ -182,7 +182,8 @@ python -m http.server 5178        # 或任何靜態伺服器
 | `npm run record` | 用無頭 Chrome 逐格確定性錄製 `docs/media/demo.mp4` 與 30 fps 的 WebP 動畫 |
 | `npm run assets` | 重新產生截圖和範例照片 |
 | `npm run check` | 儲存庫自檢：JS 語法、`dist/` 與 `src/` + 著色器逐位元組一致、版本號一致、README 中每個相對連結都能解析 |
-| `npm run smoke` | 用無頭 Chrome 在生產環境回應標頭下開啟展示頁和全部五個 Skill 範例，遇到頁面報錯、缺少畫布或缺少 WebGL2 即失敗；截圖寫入 `_maintenance/smoke/` |
+| `npm run smoke` | 建置 `.site`，以正式環境標頭測試 WebGL 復原、鍵盤與觸控操作及五個範例。可用 `CHROME_PATH` 指定瀏覽器，截圖存於 `_maintenance/smoke/`。 |
+| `npm test` | 執行儲存庫檢查和瀏覽器回歸測試。 |
 
 URL 參數：`?lang=en|zh` · `?timer`（視窗被節流時用 setTimeout 驅動）· `?record`（逐格錄製模式）。
 
@@ -201,9 +202,9 @@ URL 參數：`?lang=en|zh` · `?timer`（視窗被節流時用 setTimeout 驅動
 ```
 index.html, style.css, js/        展示頁 —— js/shaders.js（GLSL）、js/app.js、js/content.js、js/panel.js、js/i18n.js
 src/liquid-glass.src.js           函式庫原始碼（著色器於建置時注入）
-dist/liquid-glass.js              建置後的函式庫，UMD，98.6 KB
+dist/liquid-glass.js              建置後的函式庫，UMD
 skills/liquid-glass/              AI Skill：SKILL.md、references/、examples/、assets/liquid-glass.js
-tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs
+tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs、browser-checks.mjs
 docs/media/                       demo.mp4、WebP 動畫、截圖
 CHANGELOG.md                      版本歷史
 package.json                      npm 腳本（build、serve、check、smoke、record、assets、site、deploy）
@@ -211,8 +212,7 @@ package.json                      npm 腳本（build、serve、check、smoke、r
 
 ## 版本記錄
 
-目前版本 **1.2.0** —— 三種 Apple 觀感（Regular / Clear / Crystal）、更順暢的動效，文件動畫改為 30 fps WebP。
-完整歷史見 [CHANGELOG.md](CHANGELOG.md)（1.2.0、1.1.0 內建動畫層、1.0.0 首版）。執行時版本可讀 `LiquidGlass.version`。
+**1.2.1** 減少重複繪製，修正純色背景和分頁列移除問題，並支援鍵盤切換分頁。完整紀錄見 [CHANGELOG.md](CHANGELOG.md)。執行時可讀取 `LiquidGlass.version`。
 
 ## 參考資料
 

@@ -72,8 +72,11 @@ the ones marked **per-element** can also be passed to `lg.add(el, { … })`.
 | `jelly` | 1 | Stretch amount multiplier (0 rigid, 1.5 very wobbly). |
 | `interactive` | `true` | Set `false` to disable press animation and glow. |
 
-`lg.tabbar(el, { items, selected, onChange, glass })` — items default to the bar's children; the selected item gets
-the class `lg-selected`; the bar emits `lg:change`. `lg.moveTo(el, x, y, animate = true)` moves a draggable element.
+`lg.tabbar(el, { items, selected, onChange, glass })` uses the bar's children by default.
+Use buttons for native Enter and Space activation. Arrow keys, Home and End move the selection and skip disabled items.
+The selected item gets `lg-selected`. Buttons expose `aria-pressed` and tabs with `role="tab"` expose `aria-selected`.
+Call `tabs.select(index, false)` to snap the pill into place. `lg.remove(el)` detaches the controller and restores the bar.
+`lg.moveTo(el, x, y, animate = true)` moves a draggable element. Pass `false` for an immediate update.
 Events (bubble): `lg:dragstart`, `lg:drag`, `lg:dragend` (`detail: { x, y, vx, vy }`), `lg:change` (`detail: { index }`).
 
 ## Presets
@@ -99,5 +102,5 @@ Events (bubble): `lg:dragstart`, `lg:drag`, `lg:dragend` (`detail: { x, y, vx, v
 | `engine` | `'webgl'` or `'dom'` to force an engine. |
 | `preset` | `'default'`, `'regular'`, `'clear'`, `'crystal'`, `'thick'`, `'prism'`, `'subtle'`, `'tinted'`, or `'auto'` (measure the background and choose per element, WebGL engine). |
 | `params` | Parameter overrides. |
-| `liveBackground` | For `<canvas>` backgrounds: re-upload every frame (default true). |
+| `liveBackground` | Canvas backgrounds refresh every frame by default. Set this to `false` for a still canvas. Images, colors and gradients already reuse their blur textures until the background or layout changes. |
 | `respectReducedTransparency` | Default true: heavy frost when the OS asks for reduced transparency. |

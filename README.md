@@ -104,7 +104,7 @@ For every pixel inside a glass shape:
 
 ## Use it on your site
 
-The same renderer ships as a drop‑in library: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, 98.6 KB, no dependencies).
+The same renderer ships as a drop‑in library: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, no dependencies).
 
 **Glass on an image / video / canvas / gradient (WebGL engine, every modern browser):**
 
@@ -192,7 +192,7 @@ python -m http.server 5178        # or any static server
 # open http://localhost:5178
 ```
 
-No build step for the demo. Other scripts (`npm install` first):
+No build step for the demo. Other scripts (`npm ci` first):
 
 | Command | What it does |
 |---|---|
@@ -200,7 +200,8 @@ No build step for the demo. Other scripts (`npm install` first):
 | `npm run record` | Records `docs/media/demo.mp4` and the 30 fps WebP clips with headless Chrome (deterministic, frame by frame) |
 | `npm run assets` | Regenerates screenshots and the example photo |
 | `npm run check` | Verifies the repo: JS syntax, `dist/` byte-identical to `src/` + shaders, the version strings agree, every README link resolves |
-| `npm run smoke` | Opens the demo and all five skill examples in headless Chrome under the production headers, fails on page errors, a missing canvas or WebGL2; screenshots land in `_maintenance/smoke/` |
+| `npm run smoke` | Builds and tests `.site` under production headers, including WebGL recovery, keyboard and touch interaction, and all five examples. Set `CHROME_PATH` to override browser detection. Screenshots go to `_maintenance/smoke/`. |
+| `npm test` | Runs the repository check and browser suite. |
 
 URL options: `?lang=en|zh` · `?timer` (setTimeout loop for throttled windows) · `?record` (frame‑stepped recording mode).
 
@@ -219,9 +220,9 @@ Requires WebGL2. Shortcuts in the demo: <kbd>Space</kbd> compare · <kbd>P</kbd>
 ```
 index.html, style.css, js/        the demo — js/shaders.js (GLSL), js/app.js, js/content.js, js/panel.js, js/i18n.js
 src/liquid-glass.src.js           library source (shaders are injected at build time)
-dist/liquid-glass.js              built library, UMD, 98.6 KB
+dist/liquid-glass.js              built library, UMD
 skills/liquid-glass/              AI skill: SKILL.md, references/, examples/, assets/liquid-glass.js
-tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs
+tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs, browser-checks.mjs
 docs/media/                       demo.mp4, WebP clips, screenshots
 CHANGELOG.md                      release history
 package.json                      npm scripts (build, serve, check, smoke, record, assets, site, deploy)
@@ -229,9 +230,7 @@ package.json                      npm scripts (build, serve, check, smoke, recor
 
 ## Version history
 
-Current release **1.2.0** — the three Apple looks (Regular / Clear / Crystal), smoother motion, and 30 fps WebP clips
-in the docs. See [CHANGELOG.md](CHANGELOG.md) for every release (1.2.0, 1.1.0 — the built-in animation layer — and
-1.0.0). The running build reports itself in `LiquidGlass.version`.
+Build **1.2.1** reduces redundant rendering, fixes background handling and tab teardown, and adds keyboard navigation. See [CHANGELOG.md](CHANGELOG.md) for details. Read the runtime version from `LiquidGlass.version`.
 
 ## References
 

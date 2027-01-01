@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="description" content="The Best Liquid Glass — a physically based, real-time recreation of Apple's Liquid Glass in WebGL2: Snell refraction, spectral dispersion, Fresnel, specular rim light, liquid merging.">
 <title>The Best Liquid Glass</title>
@@ -13,12 +13,13 @@
 <body>
 <div id="app">
   <main id="stage">
-    <canvas id="gl"></canvas>
+    <canvas id="gl" aria-label="Interactive liquid glass demo" data-zh-aria="液态玻璃交互演示" data-en-aria="Interactive liquid glass demo"></canvas>
     <div id="hud"><span id="fps">-- fps</span><span id="res"></span></div>
-    <div id="hint"
-      data-zh="拖动玻璃 · 靠近即融合 · 双击透镜变形 · 按住标签栏左右滑 · 滚轮/拖背景滚动 · 按住空格对比"
-      data-en="Drag the glass · push droplets together · double-click the lens · press &amp; slide the tab bar · scroll · hold Space to compare">
-      Drag the glass · push droplets together · double-click the lens · press &amp; slide the tab bar · scroll · hold Space to compare</div>
+    <div id="hint">
+      <span data-zh="拖动玻璃 · 靠近即融合 · 双击透镜变形 · 按住标签栏左右滑 · 滚轮/拖背景滚动 · 按住空格对比"
+        data-en="Drag the glass · push droplets together · double-click the lens · press &amp; slide the tab bar · scroll · hold Space to compare"></span>
+      <span data-zh="拖动水滴融合 · 双击透镜变形" data-en="Drag to merge · Double-tap the lens"></span>
+    </div>
     <div id="caption"></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="dropzone"><span data-zh="松开以加载图片 / 视频" data-en="Drop to load an image / video">Drop to load an image / video</span></div>

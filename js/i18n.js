@@ -6,14 +6,11 @@
  * ===================================================================== */
 (function () {
   const LG = (window.LG = window.LG || {});
-  let lang = 'en';
-  try {
-    const q = new URLSearchParams(location.search).get('lang');
-    const saved = localStorage.getItem('lg-lang');
-    lang = q || saved || ((navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en');
-  } catch (e) {
-    lang = (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  let lang = new URLSearchParams(location.search).get('lang');
+  if (!lang) {
+    try { lang = localStorage.getItem('lg-lang'); } catch { /* 存储被禁用时仍然接受 URL 语言 */ }
   }
+  if (!lang) lang = (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
   if (lang !== 'zh') lang = 'en';
   LG.lang = lang;
   LG.t = (zh, en) => (lang === 'zh' ? zh : en);

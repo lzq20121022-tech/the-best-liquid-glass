@@ -94,6 +94,10 @@ if (built) {
 
 // ── 3. version consistency ───────────────────────────────────────────────────
 const pkg = JSON.parse(read('package.json'));
+const lock = JSON.parse(read('package-lock.json'));
+if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) {
+  fail('version: package-lock.json does not match package.json');
+}
 const srcVersion = (read('src/liquid-glass.src.js').match(/version:\s*'([^']+)'/) || [])[1];
 const distVersion = fs.existsSync(path.join(root, 'dist/liquid-glass.js'))
   ? (read('dist/liquid-glass.js').match(/version:\s*'([^']+)'/) || [])[1]
@@ -113,7 +117,7 @@ if (!fs.existsSync(path.join(root, 'CHANGELOG.md'))) {
 } else {
   const versions = [...read('CHANGELOG.md').matchAll(/^##\s+\[?v?(\d+\.\d+\.\d+)/gm)].map((m) => m[1]);
   if (!versions.length) fail('CHANGELOG.md: no version heading (## [x.y.z])');
-  else if (!versions.includes(pkg.version)) fail(`CHANGELOG.md: no entry for ${pkg.version} (found ${versions.join(', ')})`);
+  else if (versions[0] !== pkg.version) fail(`CHANGELOG.md: expected ${pkg.version} as newest release, got ${versions[0]}`);
   else notes.push(`changelog: ${versions.length} version(s), newest ${versions[0]}`);
 }
 
@@ -130,6 +134,7 @@ const resolveTarget = (fromFile, target) => {
 };
 
 for (const file of mdFiles) {
+  if (!read(file).includes('**' + pkg.version + '**')) fail(`version: ${file} does not mention the current build ${pkg.version}`);
   // Ignore fenced blocks and inline code: they contain example markup whose paths are not repo paths.
   const text = read(file).replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
   const targets = [
@@ -163,6 +168,10 @@ const skillExamples = walk('skills/liquid-glass/examples').filter((f) => f.endsW
 let exampleRefs = 0;
 for (const f of skillExamples) {
   const text = read(f);
+  for (const [, code] of text.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+    try { new vm.Script(code, { filename: f }); }
+    catch (e) { fail(`inline script: ${f}: ${e.message}`); }
+  }
   for (const m of text.matchAll(/(?:src|href)="([^"]+)"/g)) {
     const abs = resolveTarget(f, m[1]);
     if (!abs) continue;                     // "#", mailto:, https://…

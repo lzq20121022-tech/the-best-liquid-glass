@@ -22,14 +22,13 @@ const copy = (rel) => {
 };
 REQUIRED.forEach(copy);
 
-// The demo draws user files through blob:/data: URLs and falls back to picsum.photos for the sample photo,
-// so the CSP allows exactly those image sources and no third-party script/style/font origin.
+// Picsum redirects image requests to its CDN. The bundled example photo also works offline.
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   // The engine sets inline style attributes on the elements it manages (transform, opacity, custom properties).
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://picsum.photos",
+  "img-src 'self' data: blob: https://picsum.photos https://fastly.picsum.photos",
   "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
@@ -55,22 +54,25 @@ fs.writeFileSync(path.join(out, '_headers'), [
   '  Referrer-Policy: strict-origin-when-cross-origin',
   '  X-Frame-Options: SAMEORIGIN',
   '  Cross-Origin-Opener-Policy: same-origin',
-  '  Cross-Origin-Resource-Policy: same-origin',
   '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
   // gyroscope/accelerometer drive the phone highlight, so they stay available to the page itself
   '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), midi=(), serial=(), hid=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)',
   '',
   '/',
   `  Content-Security-Policy: ${CSP}`,
+  '  Cross-Origin-Resource-Policy: same-origin',
   '  Cache-Control: public, max-age=300, must-revalidate',
   '',
   '/index.html',
   `  Content-Security-Policy: ${CSP}`,
+  '  Cross-Origin-Resource-Policy: same-origin',
   '  Cache-Control: public, max-age=300, must-revalidate',
   '',
   '/style.css',
+  '  Cross-Origin-Resource-Policy: same-origin',
   '  Cache-Control: public, max-age=300, must-revalidate',
   '/js/*',
+  '  Cross-Origin-Resource-Policy: same-origin',
   '  Cache-Control: public, max-age=300, must-revalidate',
   '/dist/*',
   '  Access-Control-Allow-Origin: *',
@@ -80,7 +82,7 @@ fs.writeFileSync(path.join(out, '_headers'), [
   '  Access-Control-Allow-Origin: *',
   '  Cross-Origin-Resource-Policy: cross-origin',
   '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
-  '/skills/*',
+  '/skills/liquid-glass/examples/*',
   `  Content-Security-Policy: ${CSP_EXAMPLES}`,
   '  Cross-Origin-Resource-Policy: same-site',
   '/docs/*',
@@ -88,8 +90,8 @@ fs.writeFileSync(path.join(out, '_headers'), [
   '',
 ].join('\n'));
 
-// Cloudflare Pages serves 404s from /404.html when present; the demo is a single page, so send unknown paths home.
-fs.writeFileSync(path.join(out, '_redirects'), '/*  /index.html  200\n');
+// Pages already falls back to index.html for unmatched routes. A catch-all
+// rewrite would also intercept real files, including the library and demo scripts.
 
 let n = 0, bytes = 0;
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { n++; bytes += fs.statSync(p).size; } });

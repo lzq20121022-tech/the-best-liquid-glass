@@ -14,7 +14,7 @@
   header nav a { color: var(--lg-fg, #111); text-decoration: none; padding: 8px 14px; border-radius: 999px; font-size: 15px; font-weight: 500; }
   .fab { position: fixed; right: 22px; bottom: 22px; z-index: 10; width: 60px; height: 60px; border-radius: 50%; border: 0; font-size: 26px; color: var(--lg-fg, #111); cursor: pointer; }
   .tabbar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10; display: flex; gap: 6px; padding: 6px; border-radius: 999px; }
-  .tabbar button { border: 0; background: transparent; color: var(--lg-fg, #111); font: 600 13px/1 inherit; padding: 14px 20px; border-radius: 999px; cursor: pointer; }
+  .tabbar button { border: 0; background: transparent; color: var(--lg-fg, #111); font-family: inherit; font-weight: 600; font-size: 13px; padding: 14px 20px; border-radius: 999px; cursor: pointer; }
   .tabbar button.lg-selected { color: #0a84ff; }
   main { max-width: 720px; margin: 0 auto; padding: 110px 20px 140px; }
   h1 { font-size: 48px; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 14px; }
@@ -24,6 +24,14 @@
   .g3 { background: conic-gradient(from 30deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #0a84ff, #5856d6, #ff3b30); }
   .dark { background: #0b0b0f; color: #f2f2f7; border-radius: 24px; padding: 28px; margin: 30px 0; }
   .note { font-size: 14px; color: #6e6e73; }
+  @media (max-width: 500px) {
+    header { padding: 6px 6px 6px 14px; gap: 4px; }
+    header b { white-space: nowrap; font-size: 13px; }
+    header nav a { padding: 10px 6px; font-size: 12px; }
+    .fab { right: 12px; width: 52px; height: 52px; }
+    .tabbar { left: 12px; transform: none; gap: 0; padding: 4px; }
+    .tabbar button { padding: 14px clamp(10px, 3.3vw, 16px); }
+  }
 </style>
 </head>
 <body>

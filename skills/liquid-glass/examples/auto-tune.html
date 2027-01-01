@@ -7,7 +7,9 @@
 <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
 <style>
   body { margin: 0; background: #0e0e10; color: #ececf1; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 32px 20px; display: grid; grid-template-columns: 320px 1fr; gap: 28px; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 28px; }
+  main > * { min-width: 0; }
+  input[type=range] { margin: 0; width: 100%; }
   h1 { grid-column: 1 / -1; margin: 0; font-size: 26px; }
   label { display: grid; gap: 4px; margin-bottom: 12px; color: #a1a1aa; }
   select, input[type=range] { width: 100%; }
@@ -16,7 +18,13 @@
   .preview { position: relative; height: 300px; border-radius: 16px; overflow: hidden; margin-top: 16px; }
   .preview canvas.bgsrc { display: none; }
   .glass { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; color: var(--lg-fg, #fff); font-weight: 600; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    main { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px 16px; }
+    h1 { font-size: 20px; overflow-wrap: anywhere; }
+    main > div:last-child { display: flex; flex-direction: column-reverse; }
+    .preview { margin-top: 0; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
 </style>
 </head>
 <body>
@@ -65,9 +73,14 @@
     const g = $('g');
     g.style.width = scene.size.w + 'px'; g.style.height = scene.size.h + 'px';
     g.style.borderRadius = Math.min(scene.size.w, scene.size.h) * (rec.role === 'button' || rec.role === 'navbar' || rec.role === 'lens' ? 0.5 : 0.18) + 'px';
-    if (lg) lg.destroy();
-    lg = LiquidGlass.create({ background: src, container: $('pv'), params: Object.assign({}, rec.params), liveBackground: false });
-    lg.add(g, { zoom: rec.params.zoom });
+    if (!lg) {
+      lg = LiquidGlass.create({ background: src, container: $('pv'), params: rec.params, liveBackground: false });
+      lg.add(g);
+    } else {
+      // A moving slider should not recompile three WebGL programs on every input.
+      lg.set({ ...LiquidGlass.defaults, ...rec.params });
+      if (lg.engine === 'webgl') lg._engine.setBackground(src);
+    }
   }
   document.querySelectorAll('select, input').forEach((e) => e.addEventListener('input', update));
   update();

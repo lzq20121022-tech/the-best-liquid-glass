@@ -94,7 +94,7 @@
 
 ## 用在你的网站上
 
-同一套渲染器打包成了即插即用的库：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，98.6 KB，无依赖）。
+同一套渲染器打包成了即插即用的库：[`dist/liquid-glass.js`](dist/liquid-glass.js)（UMD，无依赖）。
 
 **玻璃在图片 / 视频 / canvas / 渐变之上（WebGL 引擎，所有现代浏览器）：**
 
@@ -174,7 +174,7 @@ python -m http.server 5178        # 或任意静态服务器
 # 打开 http://localhost:5178
 ```
 
-演示页无需构建。其他脚本（先 `npm install`）：
+演示页无需构建。其他脚本（先 `npm ci`）：
 
 | 命令 | 作用 |
 |---|---|
@@ -182,7 +182,8 @@ python -m http.server 5178        # 或任意静态服务器
 | `npm run record` | 用无头 Chrome 逐帧确定性录制 `docs/media/demo.mp4` 与 30 fps 的 WebP 动画 |
 | `npm run assets` | 重新生成截图和示例照片 |
 | `npm run check` | 仓库自检：JS 语法、`dist/` 与 `src/` + 着色器逐字节一致、版本号一致、README 里每条相对链接都能解析 |
-| `npm run smoke` | 用无头 Chrome 在生产响应头下打开演示页和全部五个 Skill 示例，遇到页面报错、缺少画布或缺少 WebGL2 即失败；截图写入 `_maintenance/smoke/` |
+| `npm run smoke` | 构建 `.site`，按生产响应头验证 WebGL 恢复、键盘与触摸交互和五个示例。可用 `CHROME_PATH` 指定浏览器，截图保存在 `_maintenance/smoke/`。 |
+| `npm test` | 运行仓库自检和浏览器回归测试。 |
 
 URL 参数：`?lang=en|zh` · `?timer`（窗口被节流时用 setTimeout 驱动）· `?record`（逐帧录制模式）。
 
@@ -201,9 +202,9 @@ URL 参数：`?lang=en|zh` · `?timer`（窗口被节流时用 setTimeout 驱动
 ```
 index.html, style.css, js/        演示页 —— js/shaders.js（GLSL）、js/app.js、js/content.js、js/panel.js、js/i18n.js
 src/liquid-glass.src.js           库源码（着色器在构建时注入）
-dist/liquid-glass.js              构建后的库，UMD，98.6 KB
+dist/liquid-glass.js              构建后的库，UMD
 skills/liquid-glass/              AI Skill：SKILL.md、references/、examples/、assets/liquid-glass.js
-tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs
+tools/                            build-lib.mjs、build-site.mjs、check.mjs、make-assets.mjs、record.mjs、record-lib.mjs、smoke.mjs、browser-checks.mjs
 docs/media/                       demo.mp4、WebP 动图、截图
 CHANGELOG.md                      版本历史
 package.json                      npm 脚本（build、serve、check、smoke、record、assets、site、deploy）
@@ -211,8 +212,7 @@ package.json                      npm 脚本（build、serve、check、smoke、r
 
 ## 版本记录
 
-当前版本 **1.2.0** —— 三种苹果观感（Regular / Clear / Crystal）、更顺滑的动效，文档动图改为 30 fps WebP。
-完整历史见 [CHANGELOG.md](CHANGELOG.md)（1.2.0、1.1.0 内置动画层、1.0.0 首版）。运行时版本可读 `LiquidGlass.version`。
+**1.2.1** 减少了重复绘制，修复纯色背景和标签栏清理问题，并支持键盘切换标签。完整记录见 [CHANGELOG.md](CHANGELOG.md)。运行时可读取 `LiquidGlass.version`。
 
 ## 参考资料
 

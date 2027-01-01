@@ -94,7 +94,7 @@ Apple의 소재는 **렌즈**입니다. 평평한 가운데는 투명하게 유�
 
 ## 내 사이트에 적용하기
 
-같은 렌더러를 그대로 쓰는 라이브러리로 들어 있습니다: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, 98.6 KB, 의존성 없음).
+같은 렌더러를 그대로 쓰는 라이브러리로 들어 있습니다: [`dist/liquid-glass.js`](dist/liquid-glass.js) (UMD, 의존성 없음).
 
 **이미지 / 영상 / canvas / 그라디언트 위의 유리(WebGL 엔진, 모든 최신 브라우저):**
 
@@ -174,7 +174,7 @@ python -m http.server 5178        # 아무 정적 서버나 가능
 # http://localhost:5178 열기
 ```
 
-데모는 빌드가 필요 없습니다. 나머지 스크립트(먼저 `npm install`):
+데모는 빌드가 필요 없습니다. 나머지 스크립트(먼저 `npm ci`):
 
 | 명령 | 하는 일 |
 |---|---|
@@ -182,7 +182,8 @@ python -m http.server 5178        # 아무 정적 서버나 가능
 | `npm run record` | 헤드리스 Chrome으로 `docs/media/demo.mp4`와 30 fps WebP 클립을 프레임 단위로 결정적으로 녹화 |
 | `npm run assets` | 스크린샷과 예제 사진 재생성 |
 | `npm run check` | 저장소 검사: JS 문법, `dist/`가 `src/` + 셰이더와 바이트 단위로 동일한지, 버전 문자열 일치, README의 모든 상대 링크 해석 |
-| `npm run smoke` | 헤드리스 Chrome에서 프로덕션 응답 헤더로 데모와 스킬 예제 다섯 개를 열고, 페이지 오류·캔버스 누락·WebGL2 부재 시 실패. 스크린샷은 `_maintenance/smoke/`에 저장 |
+| `npm run smoke` | `.site`를 빌드한 뒤 운영 환경 헤더로 WebGL 복구, 키보드와 터치 입력, 예제 5개를 테스트합니다. `CHROME_PATH`로 브라우저를 지정할 수 있습니다. 스크린샷은 `_maintenance/smoke/`에 저장합니다. |
+| `npm test` | 저장소 검사와 브라우저 테스트를 실행합니다. |
 
 URL 옵션: `?lang=en|zh` · `?timer`(스로틀된 창을 위한 setTimeout 루프) · `?record`(프레임 단위 녹화 모드).
 
@@ -201,9 +202,9 @@ WebGL2가 필요합니다. 데모 단축키: <kbd>Space</kbd> 비교 · <kbd>P</
 ```
 index.html, style.css, js/        데모 — js/shaders.js(GLSL), js/app.js, js/content.js, js/panel.js, js/i18n.js
 src/liquid-glass.src.js           라이브러리 소스(셰이더는 빌드 시 주입)
-dist/liquid-glass.js              빌드된 라이브러리, UMD, 98.6 KB
+dist/liquid-glass.js              빌드된 라이브러리, UMD
 skills/liquid-glass/              AI 스킬: SKILL.md, references/, examples/, assets/liquid-glass.js
-tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs
+tools/                            build-lib.mjs, build-site.mjs, check.mjs, make-assets.mjs, record.mjs, record-lib.mjs, smoke.mjs, browser-checks.mjs
 docs/media/                       demo.mp4, WebP 클립, 스크린샷
 CHANGELOG.md                      릴리스 이력
 package.json                      npm 스크립트(build, serve, check, smoke, record, assets, site, deploy)
@@ -211,7 +212,7 @@ package.json                      npm 스크립트(build, serve, check, smoke, r
 
 ## 버전 기록
 
-현재 릴리스 **1.2.0** — 세 가지 Apple 룩(Regular / Clear / Crystal), 더 부드러운 모션, 문서 클립을 30 fps WebP로 교체. 전체 이력은 [CHANGELOG.md](CHANGELOG.md)(1.2.0, 1.1.0 애니메이션 레이어, 1.0.0 첫 릴리스). 실행 중인 버전은 `LiquidGlass.version`으로 읽을 수 있습니다.
+**1.2.1**에서는 중복 렌더링을 줄이고 단색 배경과 탭 막대 제거 오류를 수정했습니다. 키보드로 탭을 전환할 수도 있습니다. 자세한 내용은 [CHANGELOG.md](CHANGELOG.md)를 참고하세요. 실행 중인 버전은 `LiquidGlass.version`에서 확인할 수 있습니다.
 
 ## 참고
 

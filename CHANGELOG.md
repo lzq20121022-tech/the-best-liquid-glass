@@ -6,28 +6,45 @@ The version reported by `LiquidGlass.version` is the source of truth.
 
 ## [Unreleased]
 
+## [1.2.1] — 2027-01-01
+
 ### Added
+
+- Keyboard activation, arrow keys, Home and End for tab bars. Selected state is exposed to assistive technology.
+- `npm test` checks the repository and runs Chrome against the actual site build, including WebGL pixels and
+  recovery, keyboard and touch controls, media fallback and the five examples. CI runs these checks too.
 
 - `npm run check` (`tools/check.mjs`) — zero-dependency repository check: JS syntax, `dist/` is byte-identical to
   `src/` + `js/shaders.js`, the version string agrees across `package.json` / `src/` / `dist/`, and every relative
   link in the six READMEs and every asset reference in `index.html` resolves on disk.
-- GitHub Actions: `CI` runs the check on every push and pull request, `Release` publishes a GitHub Release with
+- GitHub Actions: `CI` runs the check on pushes to main and on pull requests, `Release` publishes a GitHub Release with
   `dist/liquid-glass.js` attached when a `v*` tag is pushed.
 - `.editorconfig` so line endings, indentation and trailing whitespace stay consistent across editors.
 - `CHANGELOG.md` (this file).
-- `docs/SECURITY.md`-style deployment headers: the `.site/` build now emits a Content-Security-Policy,
+- Deployment headers: the `.site/` build now emits a Content-Security-Policy,
   `Permissions-Policy`, `Cross-Origin-Opener-Policy`/`Cross-Origin-Resource-Policy`, and long-lived caching for
   hashed-free static assets next to the existing `nosniff` / `Referrer-Policy` / CORS rules.
 
 ### Changed
 
-- `package.json`: version aligned to the library (`1.2.0` instead of `1.0.0`), plus `repository`, `homepage`,
+- Static WebGL scenes reuse the background and blur pyramid. A change to the glass alone needs one base pass.
+  The DOM animation loop sleeps once motion settles. The playground reuses its renderer across slider changes.
+- The demo reuses unchanged backgrounds, reports frame rate from elapsed time and fits the controls on narrow screens.
+
+- `package.json`: version aligned to the library, plus `repository`, `homepage`,
   `bugs`, `keywords`, `engines`, `files`, `main`/`browser`/`unpkg`/`jsdelivr` entry points and the `check`/`verify`
   scripts.
 - Documentation: file sizes, version numbers and directory listings corrected against the actual build; the
   traditional-Chinese README brought up to the same section structure as the other languages.
 
 ### Fixed
+
+- CSS colors no longer go through the selector parser. Failed gradients roll back the canvas and container.
+- Removing a tab bar clears its controls, filters and listeners. Existing inline styles and tone attributes survive.
+- Immediate moves and selections work in the DOM engine. Cancelled gestures do not change tabs.
+- A stale media load cannot replace a newer selection. Unavailable online photos fall back to the bundled image.
+- Cloudflare Pages serves scripts and examples without a catch-all rewrite or overlapping resource policies.
+- The release workflow selects the changelog section matching the tag.
 
 **Engine (`src/liquid-glass.src.js` → `dist/liquid-glass.js`)**
 
@@ -80,14 +97,14 @@ The version reported by `LiquidGlass.version` is the source of truth.
   never reached. `body.fatal` now clears the panel/HUD/overlay chrome and the language switch is wired in
   `i18n.js`, so it survives a failed engine boot.
 - Narrow screens: the hint bar was shrink-to-fit and collapsed into a five-line column, and the open mobile sheet
-  covered the entire canvas. It is `width: max-content` with a cap, sits below the Tune button, and the canvas
+  covered the entire canvas. It is `width: max-content` with a cap, sits beside the Tune button, and the canvas
   keeps 42 % of the height while the sheet is open.
 
 **Repository**
 
 - Added an SVG favicon; the demo and the five skill examples no longer request a missing `/favicon.ico`.
 - `.site/` now ships a Content-Security-Policy (strict for the demo, inline-script-allowed for the single-file
-  examples), `Permissions-Policy`, COOP/CORP, HSTS and `_redirects` next to the existing `nosniff` /
+  examples), `Permissions-Policy`, COOP/CORP, and HSTS next to the existing `nosniff` /
   `Referrer-Policy` / CORS rules.
 
 ## [1.2.0] — 2026-11-07

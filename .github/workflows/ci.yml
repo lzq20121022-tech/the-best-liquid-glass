@@ -18,11 +18,11 @@ jobs:
     name: Repo check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       # tools/check.mjs is dependency-free on purpose: no install step, no lockfile drift.
       - name: Check syntax, build output, versions and links
@@ -37,22 +37,27 @@ jobs:
           fi
 
   site:
-    name: Demo page bundles
+    name: Demo bundle and Chrome regressions
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
+          cache: npm
 
-      - name: Build the deployable site
-        run: node tools/build-site.mjs
+      - name: Install locked dev tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build and exercise the deployable site with Chrome
+        run: npm run smoke
 
       - name: Assert the site contains the files the demo needs
         run: |
           set -euo pipefail
-          for f in index.html style.css js/app.js js/shaders.js dist/liquid-glass.js favicon.svg _headers; do
+          for f in index.html style.css js/app.js js/shaders.js js/content.js js/panel.js js/i18n.js dist/liquid-glass.js favicon.svg _headers; do
             test -f ".site/$f" || { echo "::error::.site/$f missing"; exit 1; }
           done
           grep -q "Content-Security-Policy" .site/_headers

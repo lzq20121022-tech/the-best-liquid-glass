@@ -317,7 +317,7 @@
   // 录制模式下按组件隐藏玻璃（每段视频只展示要演示的那块）
   const WIDGET_OF = { lens: 'lens', blob0: 'blobs', blob1: 'blobs', bar: 'bar', search: 'bar', drop: 'bar', back: 'nav', cap: 'nav', panel: 'panel', sknob: 'panel', tknob: 'panel' };
   const TG = { scene: null, lv: [], A: null };
-  const scene = { mode: 0, cTexW: 1, cTexH: 1, cScale: 1, contentH: 1, page: [1, 1, 1], img: null, imgW: 1, imgH: 1, isVideo: false };
+  const scene = { key: 'article', dirty: true, mode: 0, cTexW: 1, cTexH: 1, cScale: 1, contentH: 1, page: [1, 1, 1], img: null, imgW: 1, imgH: 1, isVideo: false };
   const scroll = { y: 0, v: 0, drag: null, max: 0, toTop: false, autoDir: 1 };
 
   /* ------------------------------ 布局 ------------------------------ */
@@ -336,6 +336,7 @@
   function layout() {
     const W = S.W, H = S.H;
     L.narrow = W < 560;
+    L.compact = W <= 760 && H < 480 && !document.body.classList.contains('collapsed');
     L.top = 14;
     L.back = { x: 16 + 22, y: L.top + 22, d: 44 };
     L.capRight = W - 16;
@@ -351,8 +352,13 @@
     L.tabW = (barW - 8) / TABS.length;
     L.panelW = Math.min(300, W - 32);
     L.panelH = 156;
-    L.lensScale = L.narrow ? 0.78 : 1;
-    L.blobD = L.narrow ? 86 : 104;
+    L.lensScale = L.compact ? 0.52 : L.narrow ? 0.78 : 1;
+    L.blobD = L.compact ? 54 : L.narrow ? 86 : 104;
+  }
+  // The open phone sheet leaves only a short preview. Keep the lens and
+  // droplets usable, with the same visibility for hits, sprites and glass.
+  function widgetHidden(name) {
+    return S.hidden.has(name) || (L.compact && (name === 'panel' || (S.H < 265 && (name === 'bar' || name === 'nav'))));
   }
   function tabCenter(i) { return L.bar.x + 4 + (i + 0.5) * L.tabW; }
 
@@ -375,9 +381,10 @@
     const W = S.W, H = S.H, n = L.narrow;
     const lens = st.lens, ls = LENS_SHAPES[lens.shape];
     const sc = L.lensScale;
-    if (force || !lens.moved) lens.pos.snap(n ? W * 0.5 : W * 0.3, n ? H * 0.3 : H * 0.36);
+    if (force || !lens.moved) lens.pos.snap(L.compact ? W * 0.28 : n ? W * 0.5 : W * 0.3, L.compact ? H * 0.46 : n ? H * 0.3 : H * 0.36);
     lens.w.snap(ls.w * sc); lens.h.snap(ls.h * sc); lens.r.snap(ls.r * sc);
-    const bp = n ? [[W * 0.3, H * 0.52], [W * 0.7, H * 0.55]] : [[W * 0.62, H * 0.27], [W * 0.75, H * 0.37]];
+    const bp = L.compact ? [[W * 0.62, H * 0.39], [W * 0.83, H * 0.54]]
+      : n ? [[W * 0.3, H * 0.52], [W * 0.7, H * 0.55]] : [[W * 0.62, H * 0.27], [W * 0.75, H * 0.37]];
     st.blobs.forEach((b, i) => { if (force || !b.moved) b.pos.snap(bp[i][0], bp[i][1]); });
     if (force || !st.panel.moved) {
       let py = n ? H * 0.72 : H * 0.6;
@@ -546,6 +553,7 @@
     canvas.height = S.ch;
     $('#res').textContent = `${S.cw}×${S.ch}`;
     allocTargets();
+    scene.dirty = true;
     layout();
     placeWidgets(false);
     paintAllSprites();
@@ -571,9 +579,9 @@
     contentTimer = setTimeout(buildContent, now ? 0 : 120);
   }
   function buildContent() {
-    if (S.W < 50 || S.H < 50) return;
-    if (P.scene === 'article' || P.scene === 'grid') {
-      const res = P.scene === 'article' ? LG.Content.article(S.W, P.dark) : LG.Content.grid(S.W, S.H, P.dark);
+    if (ctxLost || S.W < 50 || S.H < 50) return;
+    if (scene.mode === 0) {
+      const res = scene.key === 'article' ? LG.Content.article(S.W, P.dark) : LG.Content.grid(S.W, S.H, P.dark);
       const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       let sc = Math.min(S.px, (maxTex - 4) / res.height, (maxTex - 4) / S.W, Math.sqrt(32e6 / (S.W * res.height)));
       const cv = document.createElement('canvas');
@@ -583,6 +591,7 @@
       ctx.setTransform(sc, 0, 0, sc, 0, 0);
       res.draw(ctx);
       uploadTex(texContent, cv);
+      scene.dirty = true;
       buildLum(cv, S.W, res.height);
       scene.cTexW = cv.width;
       scene.cTexH = cv.height;
@@ -602,57 +611,99 @@
     scroll.y = clamp(scroll.y, 0, scroll.max);
   }
   const PHOTO_SEEDS = ['liquidglass', 'aurora7', 'coast22', 'city88', 'bloom3', 'alps5', 'reef9', 'tokyo4'];
-  let photoIdx = 0;
-  function loadPhoto() {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (P.scene !== 'photo') return;
-      setImage(img, img.naturalWidth, img.naturalHeight, false);
-      toast(tr('在线照片已加载', 'Photo loaded'));
+  let photoIdx = 0, pendingMedia = null;
+
+  // 保留当前画面直到新媒体成功解码。切换场景会取消之前的加载，迟到的回调不能覆盖新选择。
+  function releaseMedia(src) {
+    if (!src) return;
+    const url = src.src;
+    if (src instanceof HTMLVideoElement) src.pause();
+    src.removeAttribute('src');
+    if (src instanceof HTMLVideoElement) src.load();
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+  function cancelMedia() {
+    if (!pendingMedia) return;
+    const { src, detach } = pendingMedia;
+    detach();
+    releaseMedia(src);
+    toastEl.classList.remove('show');
+  }
+  function loadMedia(url, key, isVideo = false, fallback = false) {
+    cancelMedia();
+    const src = isVideo ? document.createElement('video') : new Image();
+    if (isVideo) {
+      src.muted = true; src.loop = true; src.playsInline = true; src.preload = 'auto';
+    } else if (key === 'photo') src.crossOrigin = 'anonymous';
+    const event = isVideo ? 'loadeddata' : 'load';
+    const detach = () => {
+      clearTimeout(timer);
+      src.removeEventListener(event, ready);
+      src.removeEventListener('error', fail);
+      pendingMedia = null;
     };
-    img.onerror = () => toast(tr('在线照片加载失败（可能无网络）——请改用「上传图片/视频」', 'Could not load the online photo — try uploading your own image'), 3500);
-    img.src = `https://picsum.photos/seed/${PHOTO_SEEDS[photoIdx % PHOTO_SEEDS.length]}/2400/1600`;
-    toast(tr('正在加载在线照片…', 'Loading photo…'), 8000);
+    const fail = () => {
+      if (pendingMedia?.src !== src) return;
+      cancelMedia();
+      if (key === 'photo' && !fallback) {
+        loadMedia('skills/liquid-glass/examples/assets/photo.jpg', key, false, true);
+        return;
+      }
+      P.scene = scene.key;
+      panelApi.refresh();
+      toast(tr('无法加载，请换一张图片或一段视频', 'Could not load this file. Try another image or video.'), 3500);
+    };
+    const ready = () => {
+      if (pendingMedia?.src !== src) return;
+      const w = isVideo ? src.videoWidth : src.naturalWidth;
+      const h = isVideo ? src.videoHeight : src.naturalHeight;
+      if (!w || !h || (!ctxLost && Math.max(w, h) > gl.getParameter(gl.MAX_TEXTURE_SIZE))) return fail();
+      try { if (!ctxLost) uploadTex(texImg, src); } catch { return fail(); }
+      detach();
+      releaseMedia(scene.img);
+      Object.assign(scene, { key, mode: 2, img: src, imgW: w, imgH: h, isVideo, dirty: true });
+      P.scene = key;
+      panelApi.refresh();
+      try { buildLum(src, w, h); } catch { lumMap.data = null; }
+      scroll.y = scroll.v = 0;
+      updateScrollMax();
+      if (isVideo) {
+        toast(tr('视频已加载', 'Video loaded'));
+        src.play().catch(() => {
+          if (scene.img === src) toast(tr('无法自动播放，已显示首帧', 'Playback unavailable. Showing the first frame.'));
+        });
+      } else if (fallback) toast(tr('在线照片不可用，已显示内置照片', 'Online photo unavailable. Showing the bundled photo.'));
+      else toast(tr('图片已加载', 'Image loaded'));
+    };
+    const timer = key === 'photo' && !fallback ? setTimeout(fail, 8000) : null;
+    pendingMedia = { src, detach };
+    src.addEventListener(event, ready);
+    src.addEventListener('error', fail);
+    src.src = url;
   }
-  function setImage(src, w, h, isVideo) {
-    if (scene.isVideo && scene.img && scene.img !== src) { try { scene.img.pause(); } catch (e) { /* noop */ } }
-    scene.img = src; scene.imgW = w; scene.imgH = h; scene.isVideo = isVideo;
-    uploadTex(texImg, src);
-    try { buildLum(src, w, h); } catch (e) { lumMap.data = null; }
-    scene.mode = 2;
-    scroll.y = 0;
-    updateScrollMax();
-  }
-  let lastObjectUrl = null;
   function loadFile(file) {
     if (!file) return;
-    // 上一次上传的 blob URL 一直不撤销的话，每换一张图/一个视频都会泄漏整份文件数据
-    if (scene.isVideo && scene.img && typeof scene.img.pause === 'function') scene.img.pause();
-    if (lastObjectUrl) { URL.revokeObjectURL(lastObjectUrl); lastObjectUrl = null; }
-    const url = URL.createObjectURL(file);
-    lastObjectUrl = url;
-    P.scene = 'upload';
-    panelApi && panelApi.refresh();
-    if (file.type.startsWith('video/')) {
-      const v = document.createElement('video');
-      v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
-      v.src = url;
-      v.addEventListener('loadeddata', () => { setImage(v, v.videoWidth, v.videoHeight, true); v.play(); toast(tr('视频已加载', 'Video loaded')); }, { once: true });
-    } else {
-      const img = new Image();
-      img.onload = () => { setImage(img, img.naturalWidth, img.naturalHeight, false); toast(tr('图片已加载', 'Image loaded')); };
-      img.src = url;
-    }
+    loadMedia(URL.createObjectURL(file), 'upload', file.type.startsWith('video/'));
   }
   function setScene() {
-    if (P.scene === 'article' || P.scene === 'grid') { scene.mode = 0; scroll.y = 0; scheduleContent(true); }
-    else if (P.scene === 'wallpaper') { scene.mode = 1; updateScrollMax(); }
-    else if (P.scene === 'photo') { scene.mode = 2; loadPhoto(); }
-    else if (P.scene === 'upload') {
-      if (scene.img && scene.mode === 2) return;
+    cancelMedia();
+    if (P.scene === 'upload') {
+      // 取消文件选择器时，面板和当前画面保持一致。
+      P.scene = scene.key;
+      panelApi.refresh();
       $('#file').click();
+      return;
     }
+    if (P.scene === 'photo') {
+      loadMedia('https://picsum.photos/seed/' + PHOTO_SEEDS[photoIdx % PHOTO_SEEDS.length] + '/2400/1600', 'photo');
+      toast(tr('正在加载在线照片…', 'Loading photo…'), 8000);
+      return;
+    }
+    releaseMedia(scene.img);
+    Object.assign(scene, { key: P.scene, mode: P.scene === 'wallpaper' ? 1 : 0, img: null, isVideo: false, dirty: true });
+    scroll.y = scroll.v = 0;
+    if (scene.mode === 0) scheduleContent(true);
+    else updateScrollMax();
   }
 
   /* ------------------------------ 光谱权重 ------------------------------ */
@@ -789,7 +840,7 @@
     const tkx = pg.tog.x + 2 + KNOB.w / 2 + tg.knob.v * (pg.tog.w - 4 - KNOB.w);
     const tw = KNOB.w * (1 + 0.42 * ta), th = KNOB.h * (1 + 0.38 * ta);
     top.push({ id: 'tknob', g: 3, x: tkx, y: pg.tog.y, w: tw, h: th, r: th / 2, sa: tj.sa, s: tj.s, white: clamp(1 - ta * 1.6, 0, 1), frost: 0, zoom: 1 + 0.15 * clamp(ta, 0, 1), veil: 0, sh: 0.9, adapt: ad('panel') });
-    const vis = (sh) => !S.hidden.has(WIDGET_OF[sh.id]);
+    const vis = (sh) => !widgetHidden(WIDGET_OF[sh.id]);
     return { base: base.filter(vis), top: top.filter(vis), pg, kx };
   }
 
@@ -872,7 +923,7 @@
   }
   function hitTest(p) {
     const pg = panelGeo();
-    if (st.cap.open) {
+    if (st.cap.open && !widgetHidden('nav')) {
       const o = L.capOpen;
       const x = L.capRight - o.w, y = L.capTop;
       if (inRect(p, x, y, o.w, o.h)) {
@@ -881,19 +932,25 @@
       }
       return { type: 'menuClose' };
     }
-    if (inRect(p, pg.tog.x, pg.tog.y - pg.tog.h / 2, pg.tog.w, pg.tog.h, 10)) return { type: 'toggle' };
-    if (inRect(p, pg.track.x, pg.track.y - 16, pg.track.w, 32, 6)) return { type: 'slider' };
-    if (inRR(p, L.search.x, L.search.y, 62, 62, 31, 2)) return { type: 'search' };
-    if (inRect(p, L.bar.x, L.bar.y, L.bar.w, L.bar.h, 4)) return { type: 'tab' };
-    if (inRR(p, L.back.x, L.back.y, 44, 44, 22, 4)) return { type: 'back' };
-    if (inRect(p, L.capRight - L.capRest.w, L.capTop, L.capRest.w, L.capRest.h, 4)) return { type: 'cap' };
-    for (let i = st.blobs.length - 1; i >= 0; i--) {
+    if (!widgetHidden('panel')) {
+      if (inRect(p, pg.tog.x, pg.tog.y - pg.tog.h / 2, pg.tog.w, pg.tog.h, 10)) return { type: 'toggle' };
+      if (inRect(p, pg.track.x, pg.track.y - 16, pg.track.w, 32, 6)) return { type: 'slider' };
+    }
+    if (!widgetHidden('bar')) {
+      if (inRR(p, L.search.x, L.search.y, 62, 62, 31, 2)) return { type: 'search' };
+      if (inRect(p, L.bar.x, L.bar.y, L.bar.w, L.bar.h, 4)) return { type: 'tab' };
+    }
+    if (!widgetHidden('nav')) {
+      if (inRR(p, L.back.x, L.back.y, 44, 44, 22, 4)) return { type: 'back' };
+      if (inRect(p, L.capRight - L.capRest.w, L.capTop, L.capRest.h, 4)) return { type: 'cap' };
+    }
+    for (let i = widgetHidden('blobs') ? -1 : st.blobs.length - 1; i >= 0; i--) {
       const b = st.blobs[i];
       if (Math.hypot(p.x - b.pos.x.v, p.y - b.pos.y.v) <= L.blobD / 2 + 4) return { type: 'drag', obj: b };
     }
     const ln = st.lens;
-    if (inRR(p, ln.pos.x.v, ln.pos.y.v, ln.w.v, ln.h.v, Math.min(ln.r.v, ln.w.v / 2, ln.h.v / 2), 4)) return { type: 'drag', obj: ln, isLens: true };
-    if (inRR(p, pg.cx, pg.cy, pg.w, pg.h, 34)) return { type: 'panel' };
+    if (!widgetHidden('lens') && inRR(p, ln.pos.x.v, ln.pos.y.v, ln.w.v, ln.h.v, Math.min(ln.r.v, ln.w.v / 2, ln.h.v / 2), 4)) return { type: 'drag', obj: ln, isLens: true };
+    if (!widgetHidden('panel') && inRR(p, pg.cx, pg.cy, pg.w, pg.h, 34)) return { type: 'panel' };
     return { type: 'scroll' };
   }
   function sliderValueAt(x) {
@@ -910,7 +967,7 @@
   }
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (ptr) return;
+    if (ptr || e.button !== 0) return;
     const p = local(e);
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件 */ }
     const hit = hitTest(p);
@@ -995,14 +1052,14 @@
   function endPointer(e) {
     if (!ptr || e.pointerId !== ptr.id) return;
     const hit = ptr.hit, p = ptr.last;
-    const tap = !ptr.moved && performance.now() - ptr.t0 < 450;
+    const cancelled = e.type !== 'pointerup';
+    const tap = !cancelled && !ptr.moved && performance.now() - ptr.t0 < 450;
     st.glowA.a.t = 0;
     st.glowB.a.t = 0;
     switch (hit.type) {
       case 'toggle': {
         const t = st.toggle;
-        if (!ptr.moved) t.on = !t.on;
-        else t.on = t.knob.t > 0.5;
+        if (!cancelled) t.on = ptr.moved ? t.knob.t > 0.5 : !t.on;
         t.knob.t = t.on ? 1 : 0;
         t.onC.t = t.on ? 1 : 0;
         t.act.t = 0;
@@ -1012,7 +1069,7 @@
       case 'tab': {
         const tb = st.tab;
         tb.pressing = false;
-        const sel = clamp(Math.round((tb.x.t - L.bar.x - 4) / L.tabW - 0.5), 0, TABS.length - 1);
+        const sel = cancelled ? tb.sel : clamp(Math.round((tb.x.t - L.bar.x - 4) / L.tabW - 0.5), 0, TABS.length - 1);
         tb.x.t = tabCenter(sel);
         tb.lift.t = 0;
         if (sel !== tb.sel) { tb.sel = sel; paintTab(); }
@@ -1034,7 +1091,7 @@
         if (tap) { st.cap.open = true; st.cap.morph.t = 1; st.cap.hover = -1; SPR[4].dirty = true; }
         break;
       case 'menu':
-        if (hit.item >= 0 && st.cap.hover === hit.item) toast(tr('「' + MENU[hit.item].label + '」（演示）', '"' + MENU[hit.item].label + '" (demo)'));
+        if (!cancelled && hit.item >= 0 && st.cap.hover === hit.item) toast(tr('「' + MENU[hit.item].label + '」（演示）', '"' + MENU[hit.item].label + '" (demo)'));
         closeMenu();
         break;
       case 'menuClose': closeMenu(); break;
@@ -1055,7 +1112,7 @@
       }
       case 'scroll': {
         const s = ptr.samples;
-        if (s.length >= 2) {
+        if (!cancelled && s.length >= 2) {
           const a = s[0], b = s[s.length - 1];
           const dt = Math.max(1, b.t - a.t) / 1000;
           scroll.v = -(b.y - a.y) / dt;
@@ -1088,12 +1145,22 @@
   window.addEventListener('keydown', (e) => {
     // 焦点在面板控件上时，空格/字母键属于控件本身（选框用空格切换、select 用首字母跳转）。
     // 早期版本无条件拦截空格，导致键盘用户无法勾选面板里的复选框。
-    if (isFormTarget(e.target)) return;
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (e.key === 'Escape' && !document.body.classList.contains('collapsed') && e.target.tagName !== 'SELECT') {
+      togglePanel();
+      return;
+    }
+    if (e.repeat && e.code !== 'Space') return;
+    if (isFormTarget(e.target) && !(e.key.toLowerCase() === 'p' && e.target.matches('#openPanel, #collapse'))) return;
     if (e.code === 'Space') { e.preventDefault(); S.lazyHold = true; }
     else if (e.key === 'p' || e.key === 'P') togglePanel();
     else if (e.key === 'd' || e.key === 'D') { P.debug = (P.debug + 1) % 5; panelApi.refresh(); }
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') S.lazyHold = false; });
+  window.addEventListener('blur', () => {
+    S.lazyHold = false;
+    if (ptr) endPointer({ type: 'pointercancel', pointerId: ptr.id });
+  });
   const FORM_TAGS = /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A)$/;
   function isFormTarget(el) {
     return !!el && (FORM_TAGS.test(el.tagName) || el.isContentEditable === true);
@@ -1367,7 +1434,7 @@
     flats.push([(pg.track.x + fx) / 2, pg.track.y, (fx - pg.track.x) / 2, 3, 0.04, 0.52, 1, 1, 3, 0]);
     flats.push([pg.tog.x + pg.tog.w / 2, pg.tog.y, pg.tog.w / 2, pg.tog.h / 2, 0, 0, 0, 0.12, pg.tog.h / 2, 1]);
     flats.push([pg.tog.x + pg.tog.w / 2, pg.tog.y, pg.tog.w / 2, pg.tog.h / 2, 0.2, 0.78, 0.35, clamp(st.toggle.onC.v, 0, 1), pg.tog.h / 2, 0]);
-    flats = flats.filter((f, i) => !S.hidden.has(['bar', 'panel', 'panel', 'panel', 'panel'][i]));
+    flats = flats.filter((f, i) => !widgetHidden(i === 0 ? 'bar' : 'panel'));
     FL.f0.fill(0); FL.f1.fill(0); FL.f2.fill(0);
     flats.forEach((f, i) => {
       FL.f0.set([f[0] * k, f[1] * k, f[2] * k, f[3] * k], i * 4);
@@ -1387,7 +1454,7 @@
       [L.capRight - L.capOpen.w, L.capTop, L.capOpen.w, L.capOpen.h, sstep(0.45, 0.95, st.cap.morph.v), 1, 0, 0],
       [pg.x, pg.y, pg.w, pg.h, 1, 1, 0, 0],
     ];
-    ['bar', 'bar', 'nav', 'nav', 'nav', 'panel'].forEach((w, i) => { if (S.hidden.has(w)) sprites[i][4] = 0; });
+    ['bar', 'bar', 'nav', 'nav', 'nav', 'panel'].forEach((w, i) => { if (widgetHidden(w)) sprites[i][4] = 0; });
     sprites.forEach((s, i) => {
       SP.r.set([s[0] * k, s[1] * k, s[2] * k, s[3] * k], i * 4);
       SP.x.set([s[4], s[5], s[6] * k, s[7] * k], i * 4);
@@ -1428,9 +1495,10 @@
     let dt = fixedDt || (now - last) / 1000;
     last = now;
     if (!(dt > 0)) dt = 1 / 60;
+    // 帧率按实际时间统计，只有物理步长需要限制。否则低于 20 fps 也会显示 20。
+    fpsAcc += dt; fpsN++;
     dt = Math.min(dt, 1 / 20);
     S.time += dt;
-    fpsAcc += dt; fpsN++;
     if (fpsAcc > 0.5) { fpsEl.textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
     // DPR 轮询兜底：换屏 / 浏览器缩放不会触发任何 resize 事件（读一次属性，成本可忽略）
     const d = window.devicePixelRatio || 1;
@@ -1443,8 +1511,14 @@
     const shapes = buildShapes();
     const L2 = lightDir(dt);
 
-    renderScene();
-    renderPyramid();
+    // 背景和模糊金字塔保存在纹理里。只移动玻璃时，无需重绘这七个全屏通道。
+    if (scene.dirty || scene.mode === 1 || scene.isVideo || scene.scrollY !== scroll.y || scene.edge !== P.edgeFx) {
+      renderScene();
+      renderPyramid();
+      scene.dirty = false;
+      scene.scrollY = scroll.y;
+      scene.edge = P.edgeFx;
+    }
     if (frameNo++ % 6 === 0) updateAdapt(shapes.base.concat(shapes.top));
     renderGlass(shapes, L2);
   }
@@ -1458,8 +1532,8 @@
   }
   function stopLoop() {
     if (!pendingFrame) return;
-    cancelAnimationFrame(pendingFrame);
-    clearTimeout(pendingFrame);
+    if (useTimer) clearTimeout(pendingFrame);
+    else cancelAnimationFrame(pendingFrame);
     pendingFrame = 0;
   }
   function startLoop() {
@@ -1477,6 +1551,7 @@
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     ctxLost = true;
+    clearTimeout(contentTimer);
     stopLoop();
     fatal(tr('WebGL 上下文丢失，正在尝试恢复…', 'WebGL context lost — attempting to restore…'));
   });
@@ -1494,7 +1569,7 @@
     TG.scene = null;
     TG.A = null;
     TG.lv.length = 0;
-    if (scene.mode === 2 && scene.img && !scene.isVideo) uploadTex(texImg, scene.img);
+    if (scene.mode === 2 && scene.img && (!scene.isVideo || scene.img.readyState >= 2)) uploadTex(texImg, scene.img);
     resize(true);              // 重建渲染目标 + 重绘精灵 + 重建内容纹理
     startLoop();
     toast(tr('WebGL 上下文已恢复', 'WebGL context restored'));

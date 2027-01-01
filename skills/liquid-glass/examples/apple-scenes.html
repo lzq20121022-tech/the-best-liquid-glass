@@ -40,6 +40,18 @@
   #imsg .wave { margin-left: auto; display: flex; gap: 4px; align-items: center; }
   #imsg .wave b { display: block; width: 4px; border-radius: 2px; background: #a0a0a6; }
   svg { display: block; }
+  @media (max-width: 560px) {
+    main { padding: 28px 14px 50px; }
+    .label { flex-wrap: wrap; gap: 4px 12px; }
+    #siri .orb { left: 50%; width: min(380px, 92%); margin: 0; transform: translateX(-50%); }
+    #siri .bars { right: 16px; }
+    #ask .row, #imsg .row { padding: 0 12px; gap: 8px; }
+    #ask .circle, #imsg .circle { width: 52px; height: 52px; }
+    #ask .field, #imsg .field { height: 52px; padding: 0 16px; font-size: 18px; white-space: nowrap; }
+    #ask .field i, #imsg .field i { height: 24px; width: 2px; }
+    #ask .row { top: 56px; }
+    #imsg .row { top: 49px; }
+  }
 </style>
 </head>
 <body>
@@ -108,7 +120,7 @@
     x.fillStyle = '#3b47a8'; x.beginPath(); x.arc(W / 2 + 76, 104, 5, 0, 7); x.fill();
     // date
     x.fillStyle = 'rgba(255,255,255,.92)'; x.font = `600 46px ${FONT}`; x.textAlign = 'center';
-    x.fillText('Wed Apr 1', W / 2, 228);
+    x.fillText('Wed Apr 1', W / 2, 228, W * 0.55);
     // clock digits
     x.fillStyle = '#ead2a8'; x.font = `700 190px ${FONT}`;
     x.fillText('9:41', W / 2, H + 48);

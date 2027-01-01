@@ -35,11 +35,13 @@ html, body {
   background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 12px; pointer-events: none;
   transition: opacity 0.8s ease, transform 0.8s ease;
 }
+#hint span:last-child { display: none; }
 #hint.hide { opacity: 0; transform: translate(-50%, -6px); }
 #toast {
   position: absolute; left: 50%; bottom: 112px; transform: translate(-50%, 10px);
   padding: 9px 14px; border-radius: 12px; background: rgba(20, 20, 22, 0.88); color: #fff;
-  font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; white-space: nowrap;
+  width: max-content; max-width: calc(100% - 32px); text-align: center;
+  font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #dropzone {
@@ -55,7 +57,12 @@ html, body {
 }
 #err[hidden] { display: none; }
 /* 致命错误（无 WebGL2 / 上下文丢失）：面板、HUD、提示条都只会盖住错误文案 */
-body.fatal #panel,
+body.fatal #panel, body.fatal #panel header, body.fatal .hdr-btns { display: contents; }
+body.fatal .lang { position: fixed; right: 16px; top: 16px; z-index: 41; }
+body.fatal #panel .title,
+body.fatal #controls,
+body.fatal #panel footer,
+body.fatal #collapse,
 body.fatal #openPanel,
 body.fatal #hint,
 body.fatal #hud,
@@ -80,11 +87,11 @@ summary:focus-visible { outline-offset: -2px; }
 }
 #panel .title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
 #panel .title small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px; }
-.hdr-btns { display: flex; align-items: center; gap: 6px; }
+.hdr-btns { display: flex; align-items: center; flex: none; gap: 6px; white-space: nowrap; }
 .lang { display: flex; padding: 2px; border-radius: 8px; background: #1c1c20; border: 1px solid #2a2a2f; }
 .lang button {
   height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
-  font: 600 11px/1 inherit; cursor: pointer;
+  font: inherit; font-weight: 600; font-size: 11px; cursor: pointer;
 }
 .lang button.on { background: #3a3a40; color: #fff; }
 #caption {
@@ -143,7 +150,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 
 select, input[type=color] {
   width: 100%; height: 28px; border-radius: 7px; border: 1px solid #2c2c31; background: var(--bg2); color: var(--fg);
-  font: inherit; font-size: 12.5px; padding: 0 8px; outline: none;
+  font: inherit; font-size: 12.5px; padding: 0 8px;
 }
 input[type=color] { padding: 2px 4px; cursor: pointer; }
 select:focus { border-color: var(--accent); }
@@ -178,7 +185,19 @@ body.collapsed #openPanel { display: flex; }
   /* 底部弹层打开时把画布让出这 58%，否则玻璃控件全被面板盖住，调参看不到效果 */
   body:not(.collapsed) #stage { height: 42%; }
   #openPanel { top: 66px; bottom: auto; right: 12px; }
-  /* 提示条与「参数」按钮同高时会互相压住，挪到按钮下方一行 */
-  #hint { top: 106px; max-width: calc(100% - 32px); font-size: 11px; border-radius: 12px; }
+  /* 和「参数」按钮共用标题上方的空行，不遮挡画布里的文章标题。 */
+  #hint { top: 68px; left: 14px; transform: none; max-width: calc(100% - 112px); font-size: 11px; border-radius: 10px; }
+  #hint.hide { transform: translateY(-6px); }
+  body:not(.collapsed) #hint, #hint span:first-child { display: none; }
+  #hint span:last-child { display: inline; }
+  #panel footer { display: none; }
+  #controls { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   #toast { bottom: 100px; }
+}
+@media (max-width: 359px) {
+  #hud { left: calc(50% - 25px); }
+  #hint { font-size: 10px; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hint, #toast, summary::before, .btn { transition: none; }
 }
