@@ -88,6 +88,12 @@ for (const page of PAGES) {
   if (!policy || policy.includes("script-src 'self' 'unsafe-inline'") !== page.name.startsWith('ex-')) {
     throw new Error('Unexpected script policy for ' + page.url);
   }
+  const pathname = new URL(page.url, 'http://localhost').pathname;
+  const html = fs.readFileSync(path.join(site, pathname === '/' ? 'index.html' : pathname), 'utf8');
+  const assets = [...html.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)];
+  if (!assets.length || assets.some(([, url]) => !/\?v=[a-f0-9]{12}$/.test(url))) {
+    throw new Error('Missing asset version in ' + page.url);
+  }
 }
 
 const server = http.createServer((req, res) => {

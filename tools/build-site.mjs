@@ -2,6 +2,7 @@
 //   node tools/build-site.mjs && npx wrangler pages deploy .site --project-name the-best-liquid-glass
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,10 +23,29 @@ const copy = (rel) => {
 };
 REQUIRED.forEach(copy);
 
+// A custom domain can keep the old script in its edge cache after a Pages
+// deployment. Only change references in the built HTML, keeping the original
+// asset paths available to people embedding the library directly.
+const examples = 'skills/liquid-glass/examples';
+const pages = ['index.html', ...fs.readdirSync(path.join(out, examples))
+  .filter((name) => name.endsWith('.html')).map((name) => examples + '/' + name)];
+for (const page of pages) {
+  const file = path.join(out, page);
+  const html = fs.readFileSync(file, 'utf8').replace(/\b(src|href)="([\w./-]+\.(?:js|css))"/g, (_, attr, rel) => {
+    const asset = path.resolve(path.dirname(file), rel);
+    if (!asset.startsWith(out + path.sep)) throw new Error('Asset outside site: ' + rel);
+    const hash = createHash('sha256').update(fs.readFileSync(asset)).digest('hex').slice(0, 12);
+    return `${attr}="${rel}?v=${hash}"`;
+  });
+  fs.writeFileSync(file, html);
+}
+
 // Picsum redirects image requests to its CDN. The bundled example photo also works offline.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  // Cloudflare Web Analytics injects the beacon on the custom domain only.
+  // Automatic reporting uses the same-origin /cdn-cgi/rum endpoint.
+  "script-src 'self' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/",
   // The engine sets inline style attributes on the elements it manages (transform, opacity, custom properties).
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://picsum.photos https://fastly.picsum.photos",
@@ -61,12 +81,12 @@ fs.writeFileSync(path.join(out, '_headers'), [
   '/',
   `  Content-Security-Policy: ${CSP}`,
   '  Cross-Origin-Resource-Policy: same-origin',
-  '  Cache-Control: public, max-age=300, must-revalidate',
+  '  Cache-Control: public, max-age=0, must-revalidate',
   '',
   '/index.html',
   `  Content-Security-Policy: ${CSP}`,
   '  Cross-Origin-Resource-Policy: same-origin',
-  '  Cache-Control: public, max-age=300, must-revalidate',
+  '  Cache-Control: public, max-age=0, must-revalidate',
   '',
   '/style.css',
   '  Cross-Origin-Resource-Policy: same-origin',
@@ -77,11 +97,11 @@ fs.writeFileSync(path.join(out, '_headers'), [
   '/dist/*',
   '  Access-Control-Allow-Origin: *',
   '  Cross-Origin-Resource-Policy: cross-origin',
-  '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+  '  Cache-Control: public, max-age=0, must-revalidate',
   '/skills/liquid-glass/assets/*',
   '  Access-Control-Allow-Origin: *',
   '  Cross-Origin-Resource-Policy: cross-origin',
-  '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+  '  Cache-Control: public, max-age=0, must-revalidate',
   '/skills/liquid-glass/examples/*',
   `  Content-Security-Policy: ${CSP_EXAMPLES}`,
   '  Cross-Origin-Resource-Policy: same-site',
