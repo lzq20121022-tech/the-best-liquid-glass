@@ -17,7 +17,7 @@ The version reported by `LiquidGlass.version` is the source of truth.
 - `npm run check` (`tools/check.mjs`) — zero-dependency repository check: JS syntax, `dist/` is byte-identical to
   `src/` + `js/shaders.js`, the version string agrees across `package.json` / `src/` / `dist/`, and every relative
   link in the six READMEs and every asset reference in `index.html` resolves on disk.
-- GitHub Actions: `CI` runs the check on pushes to main and on pull requests, `Release` publishes a GitHub Release with
+- GitHub Actions: `CI` runs on main, maintenance branches and pull requests. `Release` publishes a GitHub Release with
   `dist/liquid-glass.js` attached when a `v*` tag is pushed.
 - `.editorconfig` so line endings, indentation and trailing whitespace stay consistent across editors.
 - `CHANGELOG.md` (this file).
