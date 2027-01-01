@@ -68,7 +68,7 @@ Los presets se ajustaron cotejándolos con los ejemplos de material de Apple y c
 |---|---|---|---|
 | Se usa en | casi todas las barras, botones y hojas | fotos, vídeo, pantalla de bloqueo, Ask Siri | el orbe de Siri de iOS 27 |
 | Desenfoque | fuerte | moderado | ninguno |
-| Velo | lechoso sobre claro, oscuro sobre oscuro | ninguno | ninguno |
+| Velo | lechoso sobre claro, oscuro sobre oscuro | blanco al 8 % | ninguno |
 | Borde | línea fina + anillo gris interior | línea clara y nítida | borde inferior muy luminoso |
 | Lente | banda estrecha en el borde | lente visible en el borde | cúpula completa, imagen invertida, banda de arcoíris |
 | Preset | `'regular'` | `'clear'` | `'crystal'` |
@@ -108,7 +108,7 @@ El mismo motor se distribuye como biblioteca lista para usar: [`dist/liquid-glas
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -213,7 +213,7 @@ package.json                      scripts de npm (build, serve, check, smoke, re
 
 ## Historial de versiones
 
-La versión **1.2.1** evita renderizados redundantes, corrige los fondos de color y la eliminación de barras de pestañas e incorpora navegación por teclado. Consulta el [historial](CHANGELOG.md) o lee `LiquidGlass.version` en tiempo de ejecución.
+La versión **1.3.0** usa por defecto el material Clear del ejemplo Ask Siri. Elige `preset: 'classic'` para conservar el aspecto anterior. Consulta el [historial](CHANGELOG.md) o lee `LiquidGlass.version` en tiempo de ejecución.
 
 ## Referencias
 

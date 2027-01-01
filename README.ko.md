@@ -67,7 +67,7 @@ Apple의 소재는 **렌즈**입니다. 평평한 가운데는 투명하게 유�
 |---|---|---|---|
 | 쓰이는 곳 | 대부분의 바, 버튼, 시트 | 사진, 영상, 잠금 화면, Ask Siri | iOS 27의 Siri 오브 |
 | 블러 | 강함 | 중간 | 없음 |
-| 베일 | 밝은 면은 우윳빛, 어두운 면은 어둡게 | 없음 | 없음 |
+| 베일 | 밝은 면은 우윳빛, 어두운 면은 어둡게 | 흰색 8% | 없음 |
 | 가장자리 | 헤어라인 + 안쪽 회색 링 | 또렷한 밝은 선 | 아래쪽 강한 하이라이트 |
 | 굴절 | 좁은 가장자리 띠 | 뚜렷한 가장자리 렌즈 | 돔 전체, 상이 뒤집힘, 무지개 띠 |
 | 프리셋 | `'regular'` | `'clear'` | `'crystal'` |
@@ -107,7 +107,7 @@ Apple의 소재는 **렌즈**입니다. 평평한 가운데는 투명하게 유�
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -212,7 +212,7 @@ package.json                      npm 스크립트(build, serve, check, smoke, r
 
 ## 버전 기록
 
-**1.2.1**에서는 중복 렌더링을 줄이고 단색 배경과 탭 막대 제거 오류를 수정했습니다. 키보드로 탭을 전환할 수도 있습니다. 자세한 내용은 [CHANGELOG.md](CHANGELOG.md)를 참고하세요. 실행 중인 버전은 `LiquidGlass.version`에서 확인할 수 있습니다.
+**1.3.0**부터 Ask Siri 예제의 Clear 유리 재질이 기본값입니다. 이전 효과를 사용하려면 `preset: 'classic'`을 지정하세요. 자세한 내용은 [CHANGELOG.md](CHANGELOG.md)를 참고하세요. 실행 중인 버전은 `LiquidGlass.version`에서 확인할 수 있습니다.
 
 ## 참고
 

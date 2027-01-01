@@ -57,10 +57,11 @@ Compared against Apple's HIG material examples, the iOS 27 product page, the Sir
 | Look | Preset | Where Apple uses it | Blur | Veil | Edge | Lensing & color |
 |---|---|---|---|---|---|---|
 | **Regular** | `'regular'` | Most in-app bars, buttons, sheets, sidebars, anything with lots of text | strong | lifts light content to milky white, darkens dark content | 1 px hairline + grey inner ring on white | narrow rim band, almost no dispersion |
-| **Clear** | `'clear'` | Over photos / video, Lock Screen, Ask Siri bar, media controls | moderate (≈3 pt) | none, slight lift (add a 35 % dark dim behind it if the content is bright) | crisp line, brighter on the light-facing side | visible rim lensing, slight fringes |
+| **Clear** | `'clear'` (default) | Over photos / video, Lock Screen, Ask Siri bar, media controls | moderate (3 CSS px) | light, 8% | crisp line, brighter on the light-facing side | visible rim lensing, slight fringes |
 | **Crystal** | `'crystal'` | The iOS 27 Siri orb, showpieces, magnifiers | none | none | strong bright rim at the bottom | full-dome magnification, inverted reflection at the rim, rainbow band |
 
-`'default'` sits between Clear and Crystal (almost no blur, prism fringes) — what most people mean by "Liquid Glass".
+Omit `preset` or use `'default'` for the Clear material shown in the Ask Siri example.
+Choose `'classic'` to keep the 1.2 appearance with almost no blur and stronger prism fringes.
 Use Regular whenever text inside the glass must stay readable over busy content; never use Crystal for navigation chrome.
 `noInvert: true` (default) keeps bars from flipping content upside down; `'crystal'` turns it off on purpose.
 Runnable side-by-side: `examples/apple-scenes.html`.
@@ -81,7 +82,7 @@ Full parameter meanings and ranges: [references/parameters.md](references/parame
 Core rules of thumb:
 
 1. **Never let frost hide the rim.** Even Apple's Regular keeps a refracting rim and a crisp edge; a plain blur with a border is ordinary glassmorphism.
-2. **Behind = media → `'clear'`** (frost ≈ 3, no veil) — or `'default'` (frost 0.5) when the user asks for maximum transparency and prism fringes.
+2. **Behind = media → `'clear'`** (frost 3, veil 0.08). Choose `'classic'` (frost 0.5) for extra transparency and stronger prism fringes.
 3. **Text inside the glass over busy content → `'regular'`** (frost ≈ 9, veil ≈ 0.3), keep `disp` ≤ 0.06 so fringes don't fizz on glyphs.
 4. **Behind = flat color → nothing to refract.** Definition must come from `rimI` 0.9+, `contact` 1.4+, `shadowA` 0.28+, `fresnel` 0.6.
 5. **Small controls** (≤ 64 px): `bezel = min(h/2, 22)`, `thickness ≈ 1.4 × bezel`. Whole surface becomes a dome.
@@ -105,7 +106,7 @@ Copy `assets/liquid-glass.js` into the project's static folder (e.g. `public/ven
 </section>
 <script src="/vendor/liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>

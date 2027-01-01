@@ -21,19 +21,19 @@ the ones marked **per-element** can also be passed to `lg.add(el, { … })`.
 
 | Param | Default | Range | Meaning |
 |---|---|---|---|
-| `disp` | 0.16 | 0–0.5 | IOR spread across the visible spectrum (red → violet). 0.03 subtle, 0.08–0.16 natural, 0.2+ prism. |
-| `dispN` | 10 | 1–16 | Spectral samples. 3 = RGB split; 6–9 = smooth rainbow; more costs GPU. DOM engine always uses 3 channels. |
+| `disp` | 0.1 | 0–0.5 | IOR spread across the visible spectrum (red → violet). 0.03 subtle, 0.08–0.16 natural, 0.2+ prism. |
+| `dispN` | 9 | 1–16 | Spectral samples. 3 = RGB split; 6–9 = smooth rainbow; more costs GPU. DOM engine always uses 3 channels. |
 
 ## Material
 
 | Param | Default | Range | Meaning |
 |---|---|---|---|
-| `frost` **per-element** | 0.5 | 0–40 | Backdrop blur (σ). 0 = Clear material; 0.5–4 = the default and Regular range; 6–14 = thick panels/sheets. Too much frost hides the lensing. |
-| `sat` | 1.35 | 0–2.5 | Vibrancy — saturation of what is seen through the glass. |
-| `bright` | 1.04 | 0.6–1.4 | Brightness multiplier of the backdrop. |
+| `frost` **per-element** | 3 | 0–40 | Backdrop blur (σ). Clear uses 3 px. Regular uses 9 px. Zero removes the blur. Too much frost hides the lensing. |
+| `sat` | 1.15 | 0–2.5 | Vibrancy — saturation of what is seen through the glass. |
+| `bright` | 1.06 | 0.6–1.4 | Brightness multiplier of the backdrop. |
 | `tint`, `tintA` **per-element** | `#fff`, 0 | color, 0–1 | Colored glass. Keep `tintA` ≤ 0.35 so the content still shows. |
-| `veil` **per-element** | 0.035 | 0–0.5 | Adaptive veil: white over light content, black over dark content. Raises legibility of glass text. |
-| `adapt` | 1 | 0–1 | How much the veil/tone follows the background (0 = always light). |
+| `veil` **per-element** | 0.08 | 0–0.5 | A light veil by default. Set `adapt: 1` for a dark veil over dark content. |
+| `adapt` | 0 | 0–1 | How much the veil follows the background (0 = always light). Text tone adjusts independently. |
 
 ## Light
 
@@ -83,9 +83,10 @@ Events (bubble): `lg:dragstart`, `lg:drag`, `lg:dragend` (`detail: { x, y, vx, v
 
 | Preset | Look |
 |---|---|
-| `default` | Almost clear, prism fringes (frost 0.5, dispersion 0.16) |
+| `default` | Clear material from the Ask Siri example |
+| `classic` | Previous default with stronger prism fringes (frost 0.5, dispersion 0.16) |
 | `regular` | Apple Regular: frost 9, veil 0.32, crisp grey ring, little dispersion |
-| `clear` | Apple Clear: frost 3, no veil, slight lift, dispersion 0.1 |
+| `clear` | Apple Clear (default), frost 3, 8% light veil, dispersion 0.1 |
 | `crystal` | Siri orb: no frost, dispersion 0.14 × 16 taps, convex-circle dome, zoom 1.25, inversion allowed |
 | `prism` | Exaggerated dispersion for show |
 | `thick` | Heavy frosted slab |
@@ -100,7 +101,7 @@ Events (bubble): `lg:dragstart`, `lg:drag`, `lg:dragend` (`detail: { x, y, vx, v
 | `background` | `<img>`, `<video>`, `<canvas>`, selector, URL, `{ colors: [...], angle }` or a CSS color → WebGL engine. |
 | `container` | Element the canvas is placed in (default: the background's parent). |
 | `engine` | `'webgl'` or `'dom'` to force an engine. |
-| `preset` | `'default'`, `'regular'`, `'clear'`, `'crystal'`, `'thick'`, `'prism'`, `'subtle'`, `'tinted'`, or `'auto'` (measure the background and choose per element, WebGL engine). |
+| `preset` | `'default'`, `'classic'`, `'regular'`, `'clear'`, `'crystal'`, `'thick'`, `'prism'`, `'subtle'`, `'tinted'`, or `'auto'` (measure the background and choose per element, WebGL engine). |
 | `params` | Parameter overrides. |
 | `liveBackground` | Canvas backgrounds refresh every frame by default. Set this to `false` for a still canvas. Images, colors and gradients already reuse their blur textures until the background or layout changes. |
 | `respectReducedTransparency` | Default true: heavy frost when the OS asks for reduced transparency. |

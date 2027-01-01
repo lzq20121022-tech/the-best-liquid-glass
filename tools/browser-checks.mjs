@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+// Independent reference values for the Ask Siri scene and the 1.2 material.
+const CLEAR = { frost: 3, veil: 0.08, adapt: 0, bright: 1.06, sat: 1.15, disp: 0.1, dispN: 9 };
+const CLASSIC = { frost: 0.5, veil: 0.035, adapt: 1, bright: 1.04, sat: 1.35, disp: 0.16, dispN: 10 };
+
 export async function checkLibrary(browser, base, note) {
   const page = await browser.newPage();
   const errors = [];
@@ -17,6 +21,28 @@ export async function checkLibrary(browser, base, note) {
     </nav>
   </main>`);
   await page.addScriptTag({ url: base + '/dist/liquid-glass.js' });
+  const materials = await page.evaluate((keys) => {
+    const pick = (p) => Object.fromEntries(keys.map((k) => [k, p[k]]));
+    const result = [pick(LiquidGlass.defaults)];
+    for (const engine of ['webgl', 'dom']) {
+      for (const preset of [undefined, 'default', 'clear', 'classic']) {
+        const lg = LiquidGlass.create({ container: 'main', engine, preset, background: '#321', respectReducedTransparency: false });
+        if (!lg.engine.startsWith(engine)) throw Error('Material test could not start ' + engine);
+        result.push(pick(lg.params));
+        if (engine === 'dom' && preset === undefined) {
+          lg.add('#box', { tone: 'dark' });
+          const box = document.querySelector('#box');
+          if (box.dataset.lgTone !== 'dark' || box.style.backgroundColor !== 'rgba(255, 255, 255, 0.08)') {
+            throw Error('Clear must keep its light veil on a dark surface');
+          }
+        }
+        lg.destroy();
+      }
+    }
+    return result;
+  }, Object.keys(CLEAR));
+  assert.deepEqual(materials, [CLEAR, CLEAR, CLEAR, CLEAR, CLASSIC, CLEAR, CLEAR, CLEAR, CLASSIC]);
+  note('Clear by default and classic on request in both engines');
   await page.evaluate(() => {
     const container = document.querySelector('main');
     for (const background of ['#123', '#123456', 'rgb(22,33,50)', 'hsl(90 80% 70%)', 'red']) {
@@ -129,6 +155,21 @@ export async function checkDemo(browser, base, note) {
   await page.goto(base + '/?lang=en');
   await page.tap('#openPanel');
   await page.waitForSelector('#panel', { visible: true });
+  const looks = await page.evaluate((keys) => {
+    const input = (k) => document.querySelector('input[id^="ctrl-' + k + '-"]');
+    const read = () => Object.fromEntries(keys.map((k) => [k, Number(input(k).value)]));
+    const choose = (label) => [...document.querySelectorAll('#controls button')].find((b) => b.textContent === label).click();
+    const initial = read();
+    choose('Clear prism');
+    const classic = read();
+    for (const k of keys) input(k).dispatchEvent(new MouseEvent('dblclick'));
+    const reset = read();
+    choose('Apple Regular');
+    choose('Apple Clear (default)');
+    return [initial, classic, reset, read()];
+  }, Object.keys(CLEAR));
+  assert.deepEqual(looks, [CLEAR, CLASSIC, CLEAR, CLEAR]);
+  note('demo defaults, preset switching and double-click reset');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#openPanel', { visible: true });
   await page.keyboard.press('p');

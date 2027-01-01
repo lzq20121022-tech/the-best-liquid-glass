@@ -147,7 +147,8 @@
     const v = x.createLinearGradient(0, 0, 0, H); v.addColorStop(0, 'rgba(0,0,0,.15)'); v.addColorStop(1, 'rgba(0,0,0,.35)');
     x.fillStyle = v; x.fillRect(0, 0, W, H);
   });
-  LiquidGlass.create({ background: bgB, container: ask, preset: 'clear', liveBackground: false })
+  // Omitting preset uses the same Clear material as preset: 'clear'.
+  LiquidGlass.create({ background: bgB, container: ask, liveBackground: false })
     .add('#ask .c-plus', { tint: '#b3101b', tintA: 0.18 })
     .add('#ask .field')
     .add('#ask .c-mic');

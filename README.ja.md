@@ -67,7 +67,7 @@ Apple の素材は**レンズ**です。平らな中央は透明なまま、湾�
 |---|---|---|---|
 | 用途 | ほとんどのバー、ボタン、シート | 写真、動画、ロック画面、Ask Siri | iOS 27 の Siri オーブ |
 | ぼかし | 強 | 中程度 | なし |
-| ベール | 明るい面では乳白、暗い面では暗く | なし | なし |
+| ベール | 明るい面では乳白、暗い面では暗く | 白 8% | なし |
 | 縁 | ヘアライン＋内側の灰色リング | 鋭い明るい線 | 下端の強いハイライト |
 | レンズ効果 | 狭い縁の帯 | 目に見える縁のレンズ | ドーム全体、倒立像、虹色の帯 |
 | プリセット | `'regular'` | `'clear'` | `'crystal'` |
@@ -107,7 +107,7 @@ Apple の素材は**レンズ**です。平らな中央は透明なまま、湾�
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -212,7 +212,7 @@ package.json                      npm スクリプト（build、serve、check、
 
 ## バージョン履歴
 
-**1.2.1** では不要な再描画を減らし、単色背景とタブバー削除時の不具合を修正しました。キーボードでタブを切り替えることもできます。詳細は [CHANGELOG.md](CHANGELOG.md)、実行中のバージョンは `LiquidGlass.version` で確認できます。
+**1.3.0** では Ask Siri のサンプルと同じ Clear が標準です。従来の見た目を使うには `preset: 'classic'` を指定してください。詳細は [CHANGELOG.md](CHANGELOG.md)、実行中のバージョンは `LiquidGlass.version` で確認できます。
 
 ## 参考
 

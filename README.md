@@ -72,7 +72,7 @@ Liquid Glass is not one look but three — and most "AI liquid glass" only imita
 |---|---|---|---|
 | Used for | most bars, buttons, sheets | photos, video, Lock Screen, Ask Siri | the iOS 27 Siri orb |
 | Blur | strong | moderate | none |
-| Veil | milky on light, dark on dark | none | none |
+| Veil | milky on light, dark on dark | 8% light veil | none |
 | Edge | hairline + grey inner ring | crisp light line | bright bottom rim |
 | Lensing | narrow rim | visible rim | full dome, inversion, rainbow band |
 | Preset | `'regular'` | `'clear'` | `'crystal'` |
@@ -117,7 +117,7 @@ The same renderer ships as a drop‑in library: [`dist/liquid-glass.js`](dist/li
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -230,7 +230,7 @@ package.json                      npm scripts (build, serve, check, smoke, recor
 
 ## Version history
 
-Build **1.2.1** reduces redundant rendering, fixes background handling and tab teardown, and adds keyboard navigation. See [CHANGELOG.md](CHANGELOG.md) for details. Read the runtime version from `LiquidGlass.version`.
+**1.3.0** uses the Clear material from the Ask Siri example by default. Choose `preset: 'classic'` for the previous look. See [CHANGELOG.md](CHANGELOG.md) for details. Read the runtime version from `LiquidGlass.version`.
 
 ## References
 

@@ -43,8 +43,8 @@
 
 <script src="../assets/liquid-glass.js"></script>
 <script>
-  // preset 'auto': the library measures brightness & busyness behind each element and tunes it.
-  const lg = LiquidGlass.create({ background: '#bg', preset: 'auto' });
+  // The default material is Clear. Add preset: 'auto' for scene-specific tuning.
+  const lg = LiquidGlass.create({ background: '#bg' });
   lg.add('.nav', { role: 'navbar' })
     .add('.card', { role: 'card' })
     .add('.btn', { role: 'button' })

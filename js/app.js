@@ -87,24 +87,26 @@
   }
 
   /* ------------------------------ 参数与预设 ------------------------------ */
+  // 与库的 clear 材质一致。其余预设从原有的棱镜参数出发，保持原来的观感。
+  const CLASSIC = { frost: 0.5, frostPanel: 3, veil: 0.035, adapt: 1, bright: 1.04, sat: 1.35, disp: 0.16, dispN: 10 };
   const DEF = {
     scene: 'article', dark: false, autoScroll: false, edgeFx: true,
     ior: 1.5, thickness: 44, bezel: 30, base: 0, refr: 1.2, profile: 0, lensZoom: 1.0,
-    disp: 0.16, dispN: 10,
-    frost: 0.5, frostPanel: 3, sat: 1.35, bright: 1.04, tintColor: '#0a84ff', tintA: 0,
+    disp: 0.1, dispN: 9,
+    frost: 3, frostPanel: 5, sat: 1.15, bright: 1.06, tintColor: '#0a84ff', tintA: 0,
     lightMode: 'fixed', lightAngle: -135,
     rimI: 0.8, rimW: 1.3, rimFar: 0.6, glareI: 0.55, glareR: 9, glareConv: 2.6, glareFar: 0.55, fresnel: 0.5,
     shadowA: 0.22, shadowR: 24, shadowY: 8, contact: 1.2, noInvert: true,
     mergeK: 40, cornerN: 3.25,
-    adapt: 1.0, veil: 0.035,
+    adapt: 0, veil: 0.08,
     lazy: false, debug: 0, renderScale: 1, dprCap: 2,
   };
   const NON_OPTICAL = ['scene', 'dark', 'autoScroll', 'edgeFx', 'lightMode', 'renderScale', 'dprCap', 'debug'];
   const tr = LG.t;
   const PRESETS = {
-    default: { label: tr('清透棱镜（默认）', 'Clear prism (default)'), v: {} },
+    clear: { label: tr('苹果 Clear（默认）', 'Apple Clear (default)'), v: {} },
     regular: { label: tr('苹果 Regular', 'Apple Regular'), v: { frost: 9, frostPanel: 16, veil: 0.32, sat: 1.45, disp: 0.04, dispN: 5, refr: 0.9, contact: 1.5, shadowA: 0.12 } },
-    clear: { label: tr('苹果 Clear', 'Apple Clear'), v: { frost: 3, frostPanel: 5, veil: 0.08, adapt: 0, bright: 1.06, sat: 1.15, disp: 0.1, dispN: 9 } },
+    classic: { label: tr('清透棱镜', 'Clear prism'), v: CLASSIC },
     thick: { label: tr('厚磨砂', 'Thick frosted'), v: { frost: 12, frostPanel: 24, veil: 0.14, sat: 1.5, thickness: 54, bezel: 36, refr: 1.25, disp: 0.06, shadowA: 0.28 } },
     prism: { label: tr('棱镜色散', 'Prism'), v: { frost: 0, frostPanel: 1, veil: 0.01, disp: 0.36, dispN: 16, refr: 1.6, thickness: 52, bezel: 34, ior: 1.6, glareI: 0.7 } },
     tinted: { label: tr('彩色着色', 'Tinted'), v: { frost: 5, tintColor: '#0a84ff', tintA: 0.3, veil: 0.04 } },
@@ -127,59 +129,59 @@
       { type: 'buttons', cols: 2, buttons: [{ label: tr('上传图片/视频', 'Upload image/video'), action: 'upload' }, { label: tr('换一张在线照片', 'Next photo'), action: 'nextPhoto' }] },
     ] },
     { title: tr('折射 · Lensing', 'Lensing'), note: tr('玻璃边缘是一段凸起的弧面：越靠近边缘越陡，光线被弯折得越厉害。', 'The rim is a convex bevel: the closer to the edge, the steeper the surface and the stronger the bend.'), items: [
-      { type: 'range', key: 'ior', label: tr('折射率 IOR', 'IOR'), min: 1, max: 2.4, step: 0.01, def: 1.5 },
-      { type: 'range', key: 'thickness', label: tr('玻璃厚度', 'Thickness'), min: 0, max: 90, step: 1, def: 44, fmt: px },
-      { type: 'range', key: 'bezel', label: tr('弧面宽度', 'Bezel width'), min: 4, max: 70, step: 1, def: 30, fmt: px },
-      { type: 'range', key: 'base', label: tr('底座厚度', 'Base slab'), min: 0, max: 30, step: 0.5, def: 0, fmt: px },
-      { type: 'range', key: 'refr', label: tr('折射倍数', 'Refraction ×'), min: -2, max: 3, step: 0.01, def: 1.2, tip: tr('负值 = 反向（凹透镜式，边缘显示外侧内容）', 'Negative = concave-like, rim shows outside content') },
+      { type: 'range', key: 'ior', label: tr('折射率 IOR', 'IOR'), min: 1, max: 2.4, step: 0.01, def: DEF.ior },
+      { type: 'range', key: 'thickness', label: tr('玻璃厚度', 'Thickness'), min: 0, max: 90, step: 1, def: DEF.thickness, fmt: px },
+      { type: 'range', key: 'bezel', label: tr('弧面宽度', 'Bezel width'), min: 4, max: 70, step: 1, def: DEF.bezel, fmt: px },
+      { type: 'range', key: 'base', label: tr('底座厚度', 'Base slab'), min: 0, max: 30, step: 0.5, def: DEF.base, fmt: px },
+      { type: 'range', key: 'refr', label: tr('折射倍数', 'Refraction ×'), min: -2, max: 3, step: 0.01, def: DEF.refr, tip: tr('负值 = 反向（凹透镜式，边缘显示外侧内容）', 'Negative = concave-like, rim shows outside content') },
       { type: 'check', key: 'noInvert', label: tr('防止倒像（UI 栏）', 'No inversion (UI bars)') },
       { type: 'select', key: 'profile', label: tr('表面曲线', 'Surface'), options: [[0, tr('凸面 Squircle', 'Convex squircle')], [1, tr('凸面圆弧', 'Convex circle')], [2, tr('唇边 Lip', 'Lip')]] },
-      { type: 'range', key: 'lensZoom', label: tr('透镜放大', 'Lens zoom'), min: 0.6, max: 2, step: 0.01, def: 1, fmt: (v) => (+v).toFixed(2) + '×' },
+      { type: 'range', key: 'lensZoom', label: tr('透镜放大', 'Lens zoom'), min: 0.6, max: 2, step: 0.01, def: DEF.lensZoom, fmt: (v) => (+v).toFixed(2) + '×' },
     ] },
     { title: tr('色散 · Dispersion', 'Dispersion'), note: tr('把可见光拆成多个波长，每个波长用各自的折射率折射后再合成。', 'Visible light is split into wavelengths; each is refracted with its own IOR and recombined.'), items: [
-      { type: 'range', key: 'disp', label: tr('色散强度', 'Dispersion'), min: 0, max: 0.5, step: 0.005, def: 0.16 },
-      { type: 'range', key: 'dispN', label: tr('光谱采样', 'Spectral taps'), min: 1, max: 16, step: 1, def: 10, fmt: (v) => (v <= 1 ? tr('关', 'off') : String(v)) },
+      { type: 'range', key: 'disp', label: tr('色散强度', 'Dispersion'), min: 0, max: 0.5, step: 0.005, def: DEF.disp },
+      { type: 'range', key: 'dispN', label: tr('光谱采样', 'Spectral taps'), min: 1, max: 16, step: 1, def: DEF.dispN, fmt: (v) => (v <= 1 ? tr('关', 'off') : String(v)) },
     ] },
     { title: tr('磨砂与色彩', 'Frost & color'), items: [
-      { type: 'range', key: 'frost', label: tr('控件磨砂', 'Control frost'), min: 0, max: 40, step: 0.5, def: 0.5, fmt: px },
-      { type: 'range', key: 'frostPanel', label: tr('面板磨砂', 'Panel frost'), min: 0, max: 60, step: 0.5, def: 3, fmt: px },
-      { type: 'range', key: 'sat', label: tr('饱和度', 'Saturation'), min: 0, max: 2.5, step: 0.01, def: 1.35 },
-      { type: 'range', key: 'bright', label: tr('亮度', 'Brightness'), min: 0.6, max: 1.4, step: 0.01, def: 1.04 },
+      { type: 'range', key: 'frost', label: tr('控件磨砂', 'Control frost'), min: 0, max: 40, step: 0.5, def: DEF.frost, fmt: px },
+      { type: 'range', key: 'frostPanel', label: tr('面板磨砂', 'Panel frost'), min: 0, max: 60, step: 0.5, def: DEF.frostPanel, fmt: px },
+      { type: 'range', key: 'sat', label: tr('饱和度', 'Saturation'), min: 0, max: 2.5, step: 0.01, def: DEF.sat },
+      { type: 'range', key: 'bright', label: tr('亮度', 'Brightness'), min: 0.6, max: 1.4, step: 0.01, def: DEF.bright },
       { type: 'color', key: 'tintColor', label: tr('着色颜色', 'Tint color') },
-      { type: 'range', key: 'tintA', label: tr('着色强度', 'Tint amount'), min: 0, max: 1, step: 0.01, def: 0 },
+      { type: 'range', key: 'tintA', label: tr('着色强度', 'Tint amount'), min: 0, max: 1, step: 0.01, def: DEF.tintA },
     ] },
     { title: tr('高光 · Specular', 'Specular'), items: [
       { type: 'select', key: 'lightMode', label: tr('光源', 'Light'), options: [['fixed', tr('固定角度', 'Fixed angle')], ['mouse', tr('跟随鼠标', 'Follow mouse')], ['spin', tr('自动旋转', 'Auto rotate')], ['gyro', tr('陀螺仪（手机）', 'Gyroscope (phone)')]] },
-      { type: 'range', key: 'lightAngle', label: tr('光源角度', 'Light angle'), min: -180, max: 180, step: 1, def: -135, fmt: (v) => v + '°' },
-      { type: 'range', key: 'rimI', label: tr('边缘亮线', 'Rim light'), min: 0, max: 1, step: 0.01, def: 0.8 },
-      { type: 'range', key: 'rimW', label: tr('亮线宽度', 'Rim width'), min: 0.3, max: 6, step: 0.1, def: 1.3, fmt: px },
-      { type: 'range', key: 'rimFar', label: tr('背光侧亮线', 'Far-side rim'), min: 0, max: 1.5, step: 0.01, def: 0.6 },
-      { type: 'range', key: 'glareI', label: tr('镜面眩光', 'Glare'), min: 0, max: 1.5, step: 0.01, def: 0.55 },
-      { type: 'range', key: 'glareR', label: tr('眩光范围', 'Glare range'), min: 1, max: 60, step: 0.5, def: 9, fmt: px },
-      { type: 'range', key: 'glareConv', label: tr('眩光集中度', 'Glare focus'), min: 0.3, max: 8, step: 0.1, def: 2.6 },
-      { type: 'range', key: 'glareFar', label: tr('背光侧眩光', 'Far-side glare'), min: 0, max: 1.5, step: 0.01, def: 0.55 },
-      { type: 'range', key: 'fresnel', label: 'Fresnel', min: 0, max: 1, step: 0.01, def: 0.5 },
+      { type: 'range', key: 'lightAngle', label: tr('光源角度', 'Light angle'), min: -180, max: 180, step: 1, def: DEF.lightAngle, fmt: (v) => v + '°' },
+      { type: 'range', key: 'rimI', label: tr('边缘亮线', 'Rim light'), min: 0, max: 1, step: 0.01, def: DEF.rimI },
+      { type: 'range', key: 'rimW', label: tr('亮线宽度', 'Rim width'), min: 0.3, max: 6, step: 0.1, def: DEF.rimW, fmt: px },
+      { type: 'range', key: 'rimFar', label: tr('背光侧亮线', 'Far-side rim'), min: 0, max: 1.5, step: 0.01, def: DEF.rimFar },
+      { type: 'range', key: 'glareI', label: tr('镜面眩光', 'Glare'), min: 0, max: 1.5, step: 0.01, def: DEF.glareI },
+      { type: 'range', key: 'glareR', label: tr('眩光范围', 'Glare range'), min: 1, max: 60, step: 0.5, def: DEF.glareR, fmt: px },
+      { type: 'range', key: 'glareConv', label: tr('眩光集中度', 'Glare focus'), min: 0.3, max: 8, step: 0.1, def: DEF.glareConv },
+      { type: 'range', key: 'glareFar', label: tr('背光侧眩光', 'Far-side glare'), min: 0, max: 1.5, step: 0.01, def: DEF.glareFar },
+      { type: 'range', key: 'fresnel', label: 'Fresnel', min: 0, max: 1, step: 0.01, def: DEF.fresnel },
     ] },
     { title: tr('阴影', 'Shadow'), items: [
-      { type: 'range', key: 'shadowA', label: tr('浓度', 'Opacity'), min: 0, max: 0.7, step: 0.01, def: 0.22 },
-      { type: 'range', key: 'shadowR', label: tr('柔和度', 'Softness'), min: 1, max: 80, step: 1, def: 24, fmt: px },
-      { type: 'range', key: 'shadowY', label: tr('偏移', 'Offset'), min: -20, max: 40, step: 1, def: 8, fmt: px },
-      { type: 'range', key: 'contact', label: tr('接触阴影', 'Contact shade'), min: 0, max: 3, step: 0.01, def: 1.2, tip: tr('玻璃脚下的阴影被折射进弧面，形成边缘内侧的灰色环', 'The shadow under the glass refracted into the rim (grey inner ring)') },
+      { type: 'range', key: 'shadowA', label: tr('浓度', 'Opacity'), min: 0, max: 0.7, step: 0.01, def: DEF.shadowA },
+      { type: 'range', key: 'shadowR', label: tr('柔和度', 'Softness'), min: 1, max: 80, step: 1, def: DEF.shadowR, fmt: px },
+      { type: 'range', key: 'shadowY', label: tr('偏移', 'Offset'), min: -20, max: 40, step: 1, def: DEF.shadowY, fmt: px },
+      { type: 'range', key: 'contact', label: tr('接触阴影', 'Contact shade'), min: 0, max: 3, step: 0.01, def: DEF.contact, tip: tr('玻璃脚下的阴影被折射进弧面，形成边缘内侧的灰色环', 'The shadow under the glass refracted into the rim (grey inner ring)') },
     ] },
     { title: tr('形状与融合', 'Shape & merging'), items: [
-      { type: 'range', key: 'mergeK', label: tr('融合距离', 'Merge distance'), min: 0, max: 140, step: 1, def: 40, fmt: px },
-      { type: 'range', key: 'cornerN', label: tr('圆角曲率', 'Corner shape'), min: 2, max: 6, step: 0.05, def: 3.25, tip: tr('2 = 普通圆角；≈3.25 逼近 iOS 连续曲率圆角', '2 = circular; ~3.25 ≈ iOS continuous corners') },
+      { type: 'range', key: 'mergeK', label: tr('融合距离', 'Merge distance'), min: 0, max: 140, step: 1, def: DEF.mergeK, fmt: px },
+      { type: 'range', key: 'cornerN', label: tr('圆角曲率', 'Corner shape'), min: 2, max: 6, step: 0.05, def: DEF.cornerN, tip: tr('2 = 普通圆角；≈3.25 逼近 iOS 连续曲率圆角', '2 = circular; ~3.25 ≈ iOS continuous corners') },
     ] },
     { title: tr('明暗自适应', 'Adaptivity'), items: [
-      { type: 'range', key: 'adapt', label: tr('自适应强度', 'Adaptivity'), min: 0, max: 1, step: 0.01, def: 1 },
-      { type: 'range', key: 'veil', label: tr('薄纱浓度', 'Veil'), min: 0, max: 0.5, step: 0.01, def: 0.035 },
+      { type: 'range', key: 'adapt', label: tr('自适应强度', 'Adaptivity'), min: 0, max: 1, step: 0.01, def: DEF.adapt },
+      { type: 'range', key: 'veil', label: tr('薄纱浓度', 'Veil'), min: 0, max: 0.5, step: 0.005, def: DEF.veil },
     ] },
     { title: tr('对照与调试', 'Compare & debug'), items: [
       { type: 'check', key: 'lazy', label: tr('对照：普通「AI 毛玻璃」', 'Compare: typical "AI glass" (blur + border)') },
       { type: 'select', key: 'debug', label: tr('调试视图', 'Debug view'), options: [[0, tr('正常渲染', 'Normal')], [1, tr('SDF 距离场', 'SDF field')], [2, tr('表面法线', 'Surface normals')], [3, tr('折射位移场', 'Displacement')], [4, tr('表面高度', 'Height map')]] },
     ] },
     { title: tr('性能', 'Performance'), open: false, items: [
-      { type: 'range', key: 'renderScale', label: tr('渲染分辨率', 'Render scale'), min: 0.35, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + '%' },
+      { type: 'range', key: 'renderScale', label: tr('渲染分辨率', 'Render scale'), min: 0.35, max: 1, step: 0.05, def: DEF.renderScale, fmt: (v) => Math.round(v * 100) + '%' },
       { type: 'select', key: 'dprCap', label: tr('最高像素比', 'Max DPR'), options: [[1, '1x'], [1.5, '1.5x'], [2, '2x'], [3, '3x']] },
     ] },
   ];
@@ -1229,7 +1231,9 @@
   syncPanelA11y();
 
   function applyPreset(k) {
+    if (k === 'default') k = 'clear';
     for (const key of Object.keys(DEF)) if (!NON_OPTICAL.includes(key)) P[key] = DEF[key];
+    if (k !== 'clear') Object.assign(P, CLASSIC);
     Object.assign(P, PRESETS[k].v);
     computeSpectral();
     toast(tr('预设：', 'Preset: ') + PRESETS[k].label);

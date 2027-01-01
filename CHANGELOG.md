@@ -6,6 +6,21 @@ The version reported by `LiquidGlass.version` is the source of truth.
 
 ## [Unreleased]
 
+## [1.3.0] — 2027-01-01
+
+### Changed
+
+- The demo, WebGL library, DOM library and bundled skill now start with the Clear material from the
+  Ask Siri example. The scene layout and controls stay in place. Text still adapts to the background.
+- Omit `preset` or choose `'default'` or `'clear'` for 3 px frost, an 8% light veil, 1.15 saturation,
+  1.06 brightness and 0.1 dispersion over nine spectral samples in WebGL.
+- The DOM engine respects `adapt` when computing the veil on dark backgrounds.
+
+### Compatibility
+
+- Use `preset: 'classic'` or the demo's **Clear prism** button for the previous default appearance.
+  Other named presets and automatic tuning retain their original starting parameters.
+
 ## [1.2.1] — 2027-01-01
 
 ### Added

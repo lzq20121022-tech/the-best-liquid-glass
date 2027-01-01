@@ -1,6 +1,6 @@
 {
   "name": "the-best-liquid-glass",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "A physically based, real-time recreation of Apple's Liquid Glass for the web — Snell refraction, spectral dispersion, Fresnel, specular rim light and liquid merging in WebGL2.",
   "keywords": [
     "liquid-glass",

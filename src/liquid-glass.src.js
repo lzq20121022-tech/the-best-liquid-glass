@@ -60,18 +60,22 @@
   /* ------------------------------------------------------------------ *
    * Parameters
    * ------------------------------------------------------------------ */
+  // The Ask Siri example is the visual reference for the default material.
+  const CLEAR = {
+    frost: 3, veil: 0.08, adapt: 0, bright: 1.06, sat: 1.15, disp: 0.1, dispN: 9,
+  };
+  // Named looks from 1.2 used the original optical baseline for omitted fields.
+  const CLASSIC = {
+    frost: 0.5, veil: 0.035, adapt: 1, bright: 1.04, sat: 1.35, disp: 0.16, dispN: 10,
+  };
   const DEFAULTS = {
+    ...CLEAR,
     ior: 1.5,          // index of refraction (1.0 = no bend, 1.5 = glass, 2.4 = diamond)
     thickness: 44,     // px, height of the dome
     bezel: 30,         // px, width of the curved rim where lensing happens
     base: 0,           // px, extra flat slab under the dome (sharper rim refraction)
     refr: 1.2,         // refraction multiplier (negative = concave look)
     profile: 0,        // 0 convex squircle, 1 convex circle, 2 lip
-    disp: 0.16,        // dispersion: IOR spread across the visible spectrum
-    dispN: 10,         // spectral samples (1 = off)
-    frost: 0.5,        // px, backdrop blur sigma (Apple's glass is mostly clear)
-    sat: 1.35,         // vibrancy (saturation of what is behind)
-    bright: 1.04,
     tint: '#ffffff', tintA: 0,
     lightAngle: -135,  // degrees, screen space (−135 = light from top-left)
     rimI: 0.8, rimW: 1.3, rimFar: 0.6,
@@ -82,22 +86,21 @@
     noInvert: true,    // keep samples on their side of the medial axis (bars); false = real-glass inversion (Siri-style droplets)
     mergeK: 0,         // px, liquid merge distance for elements in the same group
     cornerN: 3.25,     // superellipse exponent of corners (≈3.25 ≈ iOS continuous corners)
-    adapt: 1,          // light/dark adaptivity strength
-    veil: 0.035,       // adaptive veil amount
     zoom: 1,           // center magnification
     interactive: true, // press = energize + glow
     maxDpr: 2,
   };
   const REDUCED = { frost: 24, veil: 0.6, disp: 0, refr: 0.3 };
   const PRESETS = {
-    default: {},                                   // clear + prism (the look most people mean by Liquid Glass)
-    regular: { frost: 9, veil: 0.32, sat: 1.45, disp: 0.04, dispN: 5, refr: 0.9, contact: 1.5, shadowA: 0.12 },   // Apple HIG Regular: blur + luminosity
-    clear: { frost: 3, veil: 0.08, adapt: 0, bright: 1.06, sat: 1.15, disp: 0.1, dispN: 9 },                      // Apple HIG Clear: translucent, moderate blur
-    thick: { frost: 12, veil: 0.14, sat: 1.5, thickness: 54, bezel: 36, refr: 1.25, disp: 0.06, shadowA: 0.28 },
-    prism: { frost: 0, veil: 0.01, disp: 0.36, dispN: 16, refr: 1.6, thickness: 52, bezel: 34, ior: 1.6, glareI: 0.7 },
-    subtle: { frost: 5, refr: 0.7, disp: 0.03, dispN: 3, rimI: 0.45, glareI: 0.4, shadowA: 0.14, contact: 0.6 },
-    tinted: { frost: 5, tint: '#0a84ff', tintA: 0.3, veil: 0.04 },
-    crystal: { frost: 0, veil: 0, sat: 1.1, disp: 0.14, dispN: 16, refr: 1.3, thickness: 90, bezel: 70, profile: 1, noInvert: false, zoom: 1.25, lightAngle: -100, rimI: 0.9, glareI: 0.9, glareR: 18, glareFar: 1.2, fresnel: 0.6 },
+    default: { ...CLEAR },
+    clear: { ...CLEAR },
+    classic: { ...CLASSIC },
+    regular: { ...CLASSIC, frost: 9, veil: 0.32, sat: 1.45, disp: 0.04, dispN: 5, refr: 0.9, contact: 1.5, shadowA: 0.12 },   // Apple HIG Regular: blur + luminosity
+    thick: { ...CLASSIC, frost: 12, veil: 0.14, sat: 1.5, thickness: 54, bezel: 36, refr: 1.25, disp: 0.06, shadowA: 0.28 },
+    prism: { ...CLASSIC, frost: 0, veil: 0.01, disp: 0.36, dispN: 16, refr: 1.6, thickness: 52, bezel: 34, ior: 1.6, glareI: 0.7 },
+    subtle: { ...CLASSIC, frost: 5, refr: 0.7, disp: 0.03, dispN: 3, rimI: 0.45, glareI: 0.4, shadowA: 0.14, contact: 0.6 },
+    tinted: { ...CLASSIC, frost: 5, tint: '#0a84ff', tintA: 0.3, veil: 0.04 },
+    crystal: { ...CLASSIC, frost: 0, veil: 0, sat: 1.1, disp: 0.14, dispN: 16, refr: 1.3, thickness: 90, bezel: 70, profile: 1, noInvert: false, zoom: 1.25, lightAngle: -100, rimI: 0.9, glareI: 0.9, glareR: 18, glareFar: 1.2, fresnel: 0.6 },
   };
 
   /* ------------------------------------------------------------------ *
@@ -692,7 +695,7 @@
     constructor(opts) {
       this.kind = 'webgl';
       this.opts = opts;
-      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, cleanParams(opts.params || {}, 'params'));
+      this.P = Object.assign({}, DEFAULTS, opts.preset === 'auto' ? CLASSIC : PRESETS[opts.preset], cleanParams(opts.params || {}, 'params'));
       this.auto = opts.preset === 'auto';
       this.items = [];
       this.groupSeq = 100;
@@ -1372,7 +1375,7 @@
     constructor(opts) {
       this.kind = isChromium ? 'dom' : 'dom-fallback';
       this.opts = opts;
-      this.P = Object.assign({}, DEFAULTS, PRESETS[opts.preset] || {}, cleanParams(opts.params || {}, 'params'));
+      this.P = Object.assign({}, DEFAULTS, opts.preset === 'auto' ? CLASSIC : PRESETS[opts.preset], cleanParams(opts.params || {}, 'params'));
       this.items = [];
       this._ro = new ResizeObserver((entries) => entries.forEach((e) => { const it = this.items.find((i) => i.el === e.target); if (it) this._schedule(it); }));
       this.tabbars = [];
@@ -1434,7 +1437,10 @@
       if (w < 2 || h < 2) return;
       const tone = it.o.tone || pageTone(el);
       setTone(el, tone);
-      const veil = tone === 'light' ? `rgba(255,255,255,${P.veil * 1.2})` : `rgba(0,0,0,${P.veil * 1.4})`;
+      // Clear keeps a light veil over dark media while text still follows the measured tone.
+      const adapt = clamp(P.adapt, 0, 1);
+      const channel = tone === 'light' ? 255 : Math.round(255 * (1 - adapt));
+      const veil = `rgba(${channel},${channel},${channel},${P.veil * lerp(1, tone === 'light' ? 1.2 : 1.4, adapt)})`;
       const tint = P.tintA > 0 ? (() => { const c = hexRGB(P.tint).map((v) => Math.round(v * 255)); return `rgba(${c[0]},${c[1]},${c[2]},${P.tintA * 0.6})`; })() : null;
       el.style.background = tint ? `linear-gradient(${tint},${tint}), ${veil}` : veil;
       el.style.boxShadow = `0 ${P.shadowY}px ${P.shadowR}px rgba(0,0,0,${P.shadowA}), 0 0 0 0.5px rgba(0,0,0,${P.shadowA * 0.35})`;
@@ -1576,7 +1582,7 @@
   };
 
   return {
-    version: '1.2.1',
+    version: '1.3.0',
     create,
     recommend,
     presets: PRESETS,

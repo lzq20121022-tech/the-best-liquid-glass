@@ -67,7 +67,7 @@ Apple 的材質本質上是一片**透鏡**：平坦的中心保持清澈，彎�
 |---|---|---|---|
 | 用在哪 | 大多數列、按鈕、面板 | 照片、影片、鎖定畫面、Ask Siri | iOS 27 的 Siri 水滴 |
 | 模糊 | 重 | 中等 | 無 |
-| 薄紗 | 淺色上乳白、深色上壓暗 | 無 | 無 |
+| 薄紗 | 淺色上乳白、深色上壓暗 | 8% 白色薄紗 | 無 |
 | 邊緣 | 細線 + 內側灰環 | 銳利亮線 | 底緣強高光 |
 | 折射 | 窄邊緣帶 | 明顯的邊緣透鏡 | 整體穹頂、倒像、彩虹帶 |
 | 預設 | `'regular'` | `'clear'` | `'crystal'` |
@@ -107,7 +107,7 @@ Apple 的材質本質上是一片**透鏡**：平坦的中心保持清澈，彎�
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -212,7 +212,7 @@ package.json                      npm 腳本（build、serve、check、smoke、r
 
 ## 版本記錄
 
-**1.2.1** 減少重複繪製，修正純色背景和分頁列移除問題，並支援鍵盤切換分頁。完整紀錄見 [CHANGELOG.md](CHANGELOG.md)。執行時可讀取 `LiquidGlass.version`。
+**1.3.0** 預設使用 Ask Siri 範例的 Clear 玻璃。使用 `preset: 'classic'` 可恢復原本的清透稜鏡效果。完整紀錄見 [CHANGELOG.md](CHANGELOG.md)。執行時可讀取 `LiquidGlass.version`。
 
 ## 參考資料
 

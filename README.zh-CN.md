@@ -67,7 +67,7 @@
 |---|---|---|---|
 | 用在哪 | 大多数栏、按钮、面板 | 照片、视频、锁屏、Ask Siri | iOS 27 的 Siri 水滴 |
 | 模糊 | 重 | 中等 | 无 |
-| 薄纱 | 浅色上乳白、深色上压暗 | 无 | 无 |
+| 薄纱 | 浅色上乳白、深色上压暗 | 8% 白色薄纱 | 无 |
 | 边缘 | 细线 + 内侧灰环 | 锐利亮线 | 底缘强高光 |
 | 折射 | 窄边缘带 | 明显的边缘透镜 | 整体穹顶、倒像、彩虹带 |
 | 预设 | `'regular'` | `'clear'` | `'crystal'` |
@@ -107,7 +107,7 @@
 
 <script src="liquid-glass.js"></script>
 <script>
-  const lg = LiquidGlass.create({ background: '#hero-bg', preset: 'auto' });
+  const lg = LiquidGlass.create({ background: '#hero-bg' });
   lg.add('.glass-nav', { role: 'navbar' });
   lg.add('.glass-btn', { role: 'button' });
 </script>
@@ -212,7 +212,7 @@ package.json                      npm 脚本（build、serve、check、smoke、r
 
 ## 版本记录
 
-**1.2.1** 减少了重复绘制，修复纯色背景和标签栏清理问题，并支持键盘切换标签。完整记录见 [CHANGELOG.md](CHANGELOG.md)。运行时可读取 `LiquidGlass.version`。
+**1.3.0** 默认使用 Ask Siri 示例中的 Clear 玻璃。使用 `preset: 'classic'` 可恢复原来的清透棱镜效果。完整记录见 [CHANGELOG.md](CHANGELOG.md)。运行时可读取 `LiquidGlass.version`。
 
 ## 参考资料
 
